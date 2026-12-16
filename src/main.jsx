@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Users, Lightbulb, Clapperboard, CalendarDays, TrendingUp, ShieldCheck, Settings, LogIn, Copy, UploadCloud, Video, ExternalLink, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, Users, Lightbulb, Clapperboard, CalendarDays, TrendingUp, ShieldCheck, Settings, LogIn, Copy, UploadCloud, Video, ExternalLink, RefreshCw, UserPlus, ImagePlus } from 'lucide-react';
 import './style.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -10,7 +10,7 @@ export const supabase = url && key ? createClient(url, key) : null;
 
 const nav = [
   ['Overview', LayoutDashboard], ['Account Manager', Users], ['Riset Ide', Lightbulb],
-  ['AI Video Factory', Clapperboard], ['Jadwal Konten', CalendarDays],
+  ['AI Video Factory', Clapperboard], ['Buat Akun TikTok', UserPlus], ['Jadwal Konten', CalendarDays],
   ['Growth Monitor', TrendingUp], ['Kesehatan Akun', ShieldCheck], ['Pengaturan', Settings]
 ];
 
@@ -171,6 +171,90 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   </div>;
 }
 
+
+function TikTokAccountSetup({ session, notice, setNotice }) {
+  const [profile, setProfile] = React.useState({ display_name:'', desired_username:'', bio:'', category:'', website:'', profile_image_path:null });
+  const [avatar, setAvatar] = React.useState(null);
+  const [avatarPreview, setAvatarPreview] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
+  const [loaded, setLoaded] = React.useState(false);
+  const [checklist, setChecklist] = React.useState({ signup_started:false, email_or_phone_verified:false, profile_completed:false });
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { data, error } = await supabase.from('tiktok_account_setup').select('*').maybeSingle();
+      if (!alive) return;
+      if (error) setNotice(error.message);
+      if (data) {
+        setProfile({ display_name:data.display_name||'', desired_username:data.desired_username||'', bio:data.bio||'', category:data.category||'', website:data.website||'', profile_image_path:data.profile_image_path||null });
+        setChecklist(data.checklist || { signup_started:false, email_or_phone_verified:false, profile_completed:false });
+        if (data.profile_image_path) {
+          const { data: signed } = await supabase.storage.from('tiktok-profile-assets').createSignedUrl(data.profile_image_path, 3600);
+          if (alive && signed?.signedUrl) setAvatarPreview(signed.signedUrl);
+        }
+      }
+      setLoaded(true);
+    })();
+    return () => { alive=false; };
+  }, [setNotice]);
+  const change = (key,value) => setProfile(p=>({...p,[key]:value}));
+  async function save() {
+    setSaving(true); setNotice('');
+    try {
+      let imagePath = profile.profile_image_path;
+      if (avatar) {
+        const ext = avatar.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const path = session.user.id + '/profile-' + Date.now() + '.' + ext;
+        const { error: uploadError } = await supabase.storage.from('tiktok-profile-assets').upload(path, avatar, { contentType:avatar.type, upsert:false });
+        if (uploadError) throw uploadError;
+        imagePath = path;
+      }
+      const payload = { user_id:session.user.id, ...profile, profile_image_path:imagePath, checklist, updated_at:new Date().toISOString() };
+      const { error } = await supabase.from('tiktok_account_setup').upsert(payload, { onConflict:'user_id' });
+      if (error) throw error;
+      setProfile(p=>({...p,profile_image_path:imagePath}));
+      setAvatar(null);
+      setNotice('Data persiapan akun berhasil disimpan secara privat di Supabase.');
+    } catch (e) { setNotice(e.message || 'Gagal menyimpan data.'); }
+    finally { setSaving(false); }
+  }
+  function copy(value,label) {
+    if (!value) { setNotice('Isi ' + label + ' terlebih dahulu.'); return; }
+    navigator.clipboard.writeText(value).then(()=>setNotice(label + ' berhasil disalin.')).catch(()=>setNotice('Clipboard tidak tersedia; salin teks secara manual.'));
+  }
+  const bioCount = profile.bio.length;
+  return <div className="studio">
+    <section className="panel">
+      <div className="panelhead"><div><h2>Persiapan profil TikTok</h2><p>Isi data profil sekali di sini. Sistem menyimpan draf dan menyiapkan bahan untuk proses pendaftaran resmi.</p></div><span className="stepbadge">SETUP AKUN</span></div>
+      <div className="setupnotice"><b>Pendaftaran resmi tetap dilakukan di TikTok.</b><span>Website ini tidak meminta password TikTok, kode OTP, atau melewati CAPTCHA. Jangan masukkan data tersebut ke sini.</span></div>
+      <div className="profile-preview">
+        {avatarPreview ? <img src={avatarPreview} alt="Pratinjau foto profil"/> : <div className="avatar-placeholder"><ImagePlus size={28}/></div>}
+        <div><b>{profile.display_name || 'Nama tampilan Anda'}</b><small>@{profile.desired_username || 'username'}</small><small>Pratinjau profil</small></div>
+      </div>
+      <div className="formgrid">
+        <label>Nama tampilan<input value={profile.display_name} maxLength={30} onChange={e=>change('display_name',e.target.value)} placeholder="Nama yang tampil di TikTok"/></label>
+        <label>Username yang diinginkan<input value={profile.desired_username} maxLength={24} onChange={e=>change('desired_username',e.target.value.replace(/[^a-zA-Z0-9._]/g,''))} placeholder="contoh: kreator_indonesia"/></label>
+        <label className="wide">Bio / deskripsi profil<textarea value={profile.bio} maxLength={80} onChange={e=>change('bio',e.target.value)} placeholder="Jelaskan konten yang akan Anda bagikan, singkat dan menarik."/><small className="fieldhint">{bioCount}/80 karakter</small></label>
+        <label>Kategori konten<select value={profile.category} onChange={e=>change('category',e.target.value)}><option value="">Pilih kategori</option>{['Edukasi','Hiburan','Kuliner','Bisnis','Produk dan ulasan','Musik','Kecantikan','Teknologi','Gaya hidup','Lainnya'].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label>Website (opsional)<input value={profile.website} onChange={e=>change('website',e.target.value)} placeholder="https://contoh.com"/></label>
+        <label className="wide">Foto profil (JPG, PNG, WebP · maksimal 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0]; if(!f)return; if(f.size>5*1024*1024){setNotice('Foto maksimal 5 MB.');e.target.value='';return;} setAvatar(f);setAvatarPreview(URL.createObjectURL(f));}}/></label>
+      </div>
+      <div className="actions"><button onClick={save} disabled={saving || !loaded}>{saving?'Menyimpan…':'Simpan persiapan profil'}</button><button className="secondary" onClick={()=>copy(profile.bio,'Bio')}>Salin bio</button><button className="secondary" onClick={()=>copy(profile.desired_username,'Username')}>Salin username</button></div>
+    </section>
+    <section className="panel">
+      <div className="panelhead"><div><h2>Langkah pendaftaran resmi</h2><p>Buka TikTok untuk membuat akun. Gunakan email atau nomor telepon milik Anda dan selesaikan verifikasi langsung di TikTok.</p></div></div>
+      <div className="actions"><a className="primarylink" href="https://www.tiktok.com/signup" target="_blank" rel="noreferrer">Buka pendaftaran TikTok <ExternalLink size={14}/></a><a className="textlink" href="https://support.tiktok.com/id/getting-started/creating-an-account" target="_blank" rel="noreferrer">Panduan resmi TikTok <ExternalLink size={14}/></a></div>
+      <div className="checklist">
+        <label><input type="checkbox" checked={!!checklist.signup_started} onChange={e=>setChecklist(p=>({...p,signup_started:e.target.checked}))}/> Saya sudah memulai pendaftaran di TikTok</label>
+        <label><input type="checkbox" checked={!!checklist.email_or_phone_verified} onChange={e=>setChecklist(p=>({...p,email_or_phone_verified:e.target.checked}))}/> Email atau nomor telepon sudah diverifikasi oleh TikTok</label>
+        <label><input type="checkbox" checked={!!checklist.profile_completed} onChange={e=>setChecklist(p=>({...p,profile_completed:e.target.checked}))}/> Saya sudah mengatur foto, nama, username, dan bio di TikTok</label>
+      </div>
+      <div className="actions"><button className="secondary" onClick={save} disabled={saving}>Simpan progres pendaftaran</button></div>
+      <p className="storagehint">Setelah akun dibuat, Anda dapat kembali ke Account Manager untuk menambahkan username akun. Pengisian profil otomatis hanya dapat dilakukan jika TikTok menyediakan izin resmi untuk fitur tersebut; jika tidak, gunakan tombol salin dan tempel.</p>
+    </section>
+  </div>;
+}
+
 function App() {
   const [session, setSession] = React.useState(null);
   const [email, setEmail] = React.useState('');
@@ -216,6 +300,6 @@ function App() {
   const total = accounts.length;
   const followers = accounts.reduce((n,a)=>n+(a.followers_count||0),0);
   const reached = accounts.filter(a=>(a.followers_count||0)>=(a.target_followers||600)).length;
-  return <div className="app"><aside><div className="brand"><div className="mark">TG</div><div><b>Growth Manager</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td>@{a.handle}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
+  return <div className="app"><aside><div className="brand"><div className="mark">TG</div><div><b>Growth Manager</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td>@{a.handle}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
