@@ -6,12 +6,14 @@ create table if not exists public.tiktok_account_setup (
   bio text not null default '',
   category text not null default '',
   website text not null default '',
+  signup_method text not null default 'email' check (signup_method in ('email','phone','google','apple','other')),
   profile_image_path text,
-  checklist jsonb not null default '{"signup_started":false,"email_or_phone_verified":false,"profile_completed":false}'::jsonb,
+  checklist jsonb not null default '{"signup_started":false,"birthdate_entered":false,"contact_verified":false,"username_set":false,"profile_completed":false}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(user_id)
 );
+alter table public.tiktok_account_setup add column if not exists signup_method text not null default 'email' check (signup_method in ('email','phone','google','apple','other'));
 alter table public.tiktok_account_setup enable row level security;
 revoke all on table public.tiktok_account_setup from anon, authenticated;
 grant select, insert, update on table public.tiktok_account_setup to authenticated;
