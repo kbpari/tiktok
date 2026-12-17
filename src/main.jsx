@@ -16,26 +16,46 @@ const nav = [
 
 const durations = [15, 30, 45, 60, 90];
 
-function buildFlowPrompt({ product, audience, benefit, style, duration, cta }) {
-  const name = product.trim() || 'the featured product';
-  const who = audience.trim() || 'Indonesian TikTok viewers';
-  const why = benefit.trim() || 'show the product clearly and communicate its practical value';
-  const action = cta.trim() || 'Check the product details and learn more';
-  return `Create a ${duration}-second vertical TikTok product video (9:16, 1080x1920) for ${name}.
+function buildContentPack({ product, audience, benefit, style, duration, cta }) {
+  const name = product.trim();
+  const who = audience.trim() || 'Pengguna TikTok di Indonesia';
+  const why = benefit.trim() || 'menampilkan topik dengan jelas dan memberi informasi yang bermanfaat';
+  const action = cta.trim() || 'Ikuti akun ini untuk informasi berikutnya';
+  const hook = `Pernah penasaran tentang ${name}? Simak ini sebentar!`;
+  const voiceover = [
+    hook,
+    `Konten kali ini membahas ${name}. ${why}.`,
+    'Perhatikan poin-poin pentingnya dan tentukan apakah informasi ini sesuai dengan kebutuhan Anda.',
+    action
+  ].join(' ');
+  const storyboard = [
+    `0-3 detik | HOOK: tampilkan visual pembuka yang kuat untuk menarik perhatian penonton.`,
+    `3-${Math.max(6, Math.round(duration * 0.35))} detik | PENGENALAN: perkenalkan ${name} dengan visual yang relevan.`,
+    `${Math.max(6, Math.round(duration * 0.35))}-${Math.round(duration * 0.75)} detik | ISI UTAMA: jelaskan ${why}; tampilkan detail dan contoh visual.`,
+    `${Math.round(duration * 0.75)}-${duration} detik | PENUTUP: rangkum pesan utama dan tampilkan CTA: "${action}".`
+  ].join('\\n');
+  const caption = `Kenali ${name}! ${why}. ${action}.`;
+  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', '#${name.replace(/[^a-zA-Z0-9]/g, '')}']
+    .filter(tag => tag.length > 1).join(' ');
+  const prompt = `Create a ${duration}-second vertical TikTok video (9:16, 1080x1920).
 
+TOPIC: ${name}.
 TARGET AUDIENCE: ${who}.
-MAIN BENEFIT: ${why}.
+KEY MESSAGE: ${why}.
 VISUAL STYLE: ${style}.
 
-STORY STRUCTURE:
-- Opening 0-3 seconds: a strong visual hook that immediately catches attention.
-- Middle section: show the product clearly in realistic use, with close-up details and 2-3 smooth scene changes. Demonstrate the benefit without making unsupported claims.
-- Ending: a clear, friendly call to action: "${action}".
+STORYBOARD:
+${storyboard}
+
+INDONESIAN VOICE-OVER:
+"${voiceover}"
 
 PRODUCTION DIRECTION:
-Photorealistic commercial video, natural Indonesian setting and relatable people, professional lighting, smooth camera movement, crisp product details, clean composition, engaging pacing, consistent product appearance across every shot. Leave safe space for subtitles. Use Indonesian voice-over if supported, with natural conversational delivery and subtle background music. Keep the full video within ${duration} seconds.
+Create a polished, engaging, photorealistic video with a clear visual hook, relevant Indonesian setting, natural camera movement, readable composition, consistent subjects, clean transitions, and safe space for subtitles. Match the pacing to the ${duration}-second duration. Use natural Indonesian narration if supported and subtle background music.
 
-IMPORTANT: Do not invent certifications, testimonials, discounts, prices, health benefits, or product specifications. Do not generate fake logos or garbled on-screen text. Avoid watermarks, distorted hands, duplicated products, and abrupt transitions. Keep the product as the main subject throughout.`;
+ACCURACY AND SAFETY:
+Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications. Do not create fake logos or garbled text. Keep visuals relevant to the topic and avoid watermarks.`;
+  return { prompt, voiceover, storyboard, caption, hashtags };
 }
 
 function VideoStudio({ session, accounts, notice, setNotice }) {
@@ -46,6 +66,9 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [duration, setDuration] = React.useState(30);
   const [cta, setCta] = React.useState('Lihat detail produk sekarang');
   const [prompt, setPrompt] = React.useState('');
+  const [voiceover, setVoiceover] = React.useState('');
+  const [storyboard, setStoryboard] = React.useState('');
+  const [hashtags, setHashtags] = React.useState('');
   const [caption, setCaption] = React.useState('');
   const [accountId, setAccountId] = React.useState('');
   const [file, setFile] = React.useState(null);
@@ -68,9 +91,14 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   React.useEffect(() => { loadVideos(); }, [loadVideos]);
 
   function generatePrompt() {
-    const next = buildFlowPrompt({ product, audience, benefit, style, duration, cta });
-    setPrompt(next);
-    setNotice('Prompt Google Flow berhasil dibuat. Salin prompt, lalu buat video di Google Flow.');
+    if (!product.trim()) { setNotice('Isi nama produk atau topik terlebih dahulu.'); return; }
+    const pack = buildContentPack({ product, audience, benefit, style, duration, cta });
+    setPrompt(pack.prompt);
+    setVoiceover(pack.voiceover);
+    setStoryboard(pack.storyboard);
+    setCaption(pack.caption);
+    setHashtags(pack.hashtags);
+    setNotice('Paket konten berhasil disusun: prompt Flow, naskah narasi, storyboard, caption, dan hashtag.');
   }
 
   async function copyPrompt() {
@@ -96,13 +124,14 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     const userId = session.user.id;
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
     const path = `${userId}/${Date.now()}-${safeName}`;
-    const tags = ['#TikTok', '#Rekomendasi', '#Produk'];
+    const tags = hashtags.split(/\\s+/).map(tag => tag.trim()).filter(tag => tag.startsWith('#'));
     const defaultCaption = caption.trim() || `${product.trim()} — ${cta.trim() || 'Lihat detailnya sekarang'}`;
+    const savedScript = [ 'NASKAH NARASI:', voiceover, '', 'STORYBOARD:', storyboard, '', 'PROMPT GOOGLE FLOW:', prompt ].filter(Boolean).join('\\n');
     let scriptId = null;
     try {
       const { data: script, error: scriptError } = await supabase.from('video_scripts').insert({
         user_id: userId, account_id: accountId || null, title: product.trim(),
-        script_text: prompt || `Video hasil Google Flow untuk: ${product.trim()}`,
+        script_text: savedScript || `Video hasil Google Flow untuk: ${product.trim()}`,
         caption: defaultCaption, hashtags: tags, language: 'id', status: 'ready'
       }).select('id').single();
       if (scriptError) throw scriptError;
@@ -143,7 +172,16 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
         <label className="wide">Ajakan (CTA)<input value={cta} onChange={e=>setCta(e.target.value)}/></label>
       </div>
       <div className="actions"><button onClick={generatePrompt}>Buat prompt</button><a className="textlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer">Buka Google Flow <ExternalLink size={14}/></a></div>
-      {prompt && <div className="promptbox"><div className="prompthead"><b>Prompt siap digunakan</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin prompt</button></div><textarea readOnly value={prompt}/></div>}
+      {prompt && <div className="contentpack">
+        <div className="promptbox"><div className="prompthead"><b>1. Prompt Google Flow</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin prompt</button></div><textarea readOnly value={prompt}/></div>
+        <div className="formgrid">
+          <label className="wide">2. Naskah narasi Bahasa Indonesia<textarea value={voiceover} onChange={e=>setVoiceover(e.target.value)}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(voiceover).then(()=>setNotice('Naskah narasi disalin.')).catch(()=>setNotice('Silakan salin naskah secara manual.'))}>Salin naskah</button></label>
+          <label className="wide">3. Storyboard / urutan adegan<textarea value={storyboard} onChange={e=>setStoryboard(e.target.value)}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(storyboard).then(()=>setNotice('Storyboard disalin.')).catch(()=>setNotice('Silakan salin storyboard secara manual.'))}>Salin storyboard</button></label>
+          <label className="wide">4. Caption TikTok<textarea value={caption} onChange={e=>setCaption(e.target.value)}/></label>
+          <label className="wide">5. Hashtag<input value={hashtags} onChange={e=>setHashtags(e.target.value)} /></label>
+        </div>
+        <p className="storagehint">Periksa fakta dan sesuaikan naskah sebelum digunakan. Paket konten ini adalah draf yang dapat diedit.</p>
+      </div>}
     </section>
 
     <section className="panel">
