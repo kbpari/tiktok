@@ -7,7 +7,7 @@ import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 
 const port = Number(process.env.PORT || 3000);
-const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\\/$/, '');
+const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const supabaseKey = process.env.SUPABASE_ANON_KEY || '';
 const allowedOrigins = new Set([
   ...(process.env.ALLOWED_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean),
@@ -35,7 +35,7 @@ const json = (res, status, body, origin) => {
   res.end(JSON.stringify(body));
 };
 async function verifyUser(req) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token || !supabaseUrl || !supabaseKey) return false;
   const response = await fetch(supabaseUrl + '/auth/v1/user', {
     headers: { apikey:supabaseKey, authorization:'Bearer ' + token },
@@ -87,7 +87,7 @@ const server = http.createServer(async (req, res) => {
       }
       const listPath = path.join(dir, 'inputs.txt');
       const outputPath = path.join(dir, 'merged.mp4');
-      await writeFile(listPath, listLines.join('\\n') + '\\n');
+      await writeFile(listPath, listLines.join('\n') + '\n');
       await runFfmpeg(['-y','-f','concat','-safe','0','-i',listPath,'-map','0:v:0','-map','0:a?','-vf','scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1','-c:v','libx264','-preset','veryfast','-crf','27','-pix_fmt','yuv420p','-c:a','aac','-b:a','64k','-movflags','+faststart',outputPath]);
       const output = await readFile(outputPath);
       if (output.length > 50 * 1024 * 1024) throw new Error('Hasil gabungan melebihi batas penyimpanan 50 MB. Kompres klip atau kurangi durasi video.');
