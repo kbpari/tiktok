@@ -46,6 +46,38 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, {'access-control-allow-origin':allowedOrigin,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'content-type, authorization'}); return res.end(); }
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, {ok:true,service:'tiktok-video-upscaler',version:'1.0.0',mode:'ffmpeg-lanczos'});
+  if (req.method === 'POST' && url.pathname === '/api/video/merge') {
+    let dir;
+    try {
+      if (!(await verifyUser(req))) return json(res, 401, {error:'Sesi Supabase tidak valid. Silakan masuk ulang.'});
+      let raw = '';
+      for await (const chunk of req) { raw += chunk; if (raw.length > 600000) throw new Error('Daftar sumber terlalu besar.'); }
+      const urls = JSON.parse(raw || '{}').sourceUrls;
+      if (!Array.isArray(urls) || urls.length < 2 || urls.length > 360) return json(res, 400, {error:'Jumlah bagian harus antara 2 dan 360 video.'});
+      if (urls.some(item => typeof item !== 'string' || !item.startsWith(supabaseUrl + '/storage/v1/'))) return json(res, 400, {error:'Ada URL video sumber yang tidak valid.'});
+      dir = await mkdtemp(path.join(os.tmpdir(), 'tiktok-merge-'));
+      const listLines = [];
+      let totalBytes = 0;
+      for (let i = 0; i < urls.length; i++) {
+        const response = await fetch(urls[i], {signal:AbortSignal.timeout(120000)});
+        const data = await readLimited(response, 25 * 1024 * 1024);
+        totalBytes += data.length;
+        if (totalBytes > 500 * 1024 * 1024) throw new Error('Total semua klip melebihi 500 MB.');
+        const filename = 'part-' + String(i + 1).padStart(4, '0') + '.mp4';
+        await writeFile(path.join(dir, filename), data);
+        listLines.push("file '" + filename + "'");
+      }
+      const listPath = path.join(dir, 'inputs.txt');
+      const outputPath = path.join(dir, 'merged.mp4');
+      await writeFile(listPath, listLines.join('\n') + '\n');
+      await runFfmpeg(['-y','-f','concat','-safe','0','-i',listPath,'-map','0:v:0','-map','0:a?','-vf','scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1','-c:v','libx264','-preset','veryfast','-crf','27','-pix_fmt','yuv420p','-c:a','aac','-b:a','64k','-movflags','+faststart',outputPath]);
+      const output = await readFile(outputPath);
+      if (output.length > 200 * 1024 * 1024) throw new Error('Hasil gabungan melebihi 200 MB. Kurangi ukuran klip atau gabungkan dalam kelompok lebih kecil.');
+      res.writeHead(200, {'content-type':'video/mp4','content-length':output.length,'cache-control':'no-store','access-control-allow-origin':allowedOrigin,'x-video-processing':'ffmpeg-concat-lanczos','x-video-parts':String(urls.length)});
+      return res.end(output);
+    } catch (error) { return json(res, 422, {error:error.message || 'Penggabungan video gagal.'}); }
+    finally { if (dir) await rm(dir,{recursive:true,force:true}).catch(()=>{}); }
+  }
   if (req.method === 'POST' && url.pathname === '/api/video/upscale') {
     try {
       if (!(await verifyUser(req))) return json(res, 401, {error:'Sesi Supabase tidak valid. Silakan masuk ulang.'});
