@@ -64,6 +64,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [duration, setDuration] = React.useState(30);
   const [cta, setCta] = React.useState('Lihat detail produk sekarang');
   const [prompt, setPrompt] = React.useState('');
+  const [flowPrompts, setFlowPrompts] = React.useState([]);
   const [voiceover, setVoiceover] = React.useState('');
   const [storyboard, setStoryboard] = React.useState('');
   const [hashtags, setHashtags] = React.useState('');
@@ -91,6 +92,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   function generatePrompt() {
     if (!product.trim()) { setNotice('Isi nama produk atau topik terlebih dahulu.'); return; }
     const pack = buildContentPack({ product, audience, benefit, style, duration, cta });
+    setFlowPrompts(pack.prompt.split('\\n\\n---\\n\\n'));
     setPrompt(pack.prompt);
     setVoiceover(pack.voiceover);
     setStoryboard(pack.storyboard);
@@ -101,7 +103,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
 
   async function copyPrompt() {
     if (!prompt) return;
-    try { await navigator.clipboard.writeText(prompt); setNotice('Prompt berhasil disalin.'); }
+    try { await navigator.clipboard.writeText(prompt); setNotice('Semua prompt berhasil disalin.'); }
     catch { setNotice('Clipboard tidak tersedia. Pilih dan salin teks prompt secara manual.'); }
   }
 
@@ -171,7 +173,9 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       </div>
       <div className="actions"><button onClick={generatePrompt}>Buat prompt</button><a className="textlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer">Buka Google Flow <ExternalLink size={14}/></a></div>
       {prompt && <div className="contentpack">
-        <div className="promptbox"><div className="prompthead"><b>1. Prompt Google Flow</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin prompt</button></div><textarea readOnly value={prompt}/></div>
+        <div className="promptbox"><div className="prompthead"><b>1. Tiga prompt Google Flow (masing-masing 10 detik)</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin semua prompt</button></div>
+          {flowPrompts.map((part, index) => <div className="flow-part" key={index}><b>Bagian {index + 1} · {index * 10}–{(index + 1) * 10} detik</b><textarea readOnly value={part}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(part).then(()=>setNotice('Prompt bagian ' + (index + 1) + ' disalin.')).catch(()=>setNotice('Silakan salin prompt secara manual.'))}>Salin bagian {index + 1}</button></div>)}
+        </div>
         <div className="formgrid">
           <label className="wide">2. Naskah narasi Bahasa Indonesia<textarea value={voiceover} onChange={e=>setVoiceover(e.target.value)}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(voiceover).then(()=>setNotice('Naskah narasi disalin.')).catch(()=>setNotice('Silakan salin naskah secara manual.'))}>Salin naskah</button></label>
           <label className="wide">3. Storyboard / urutan adegan<textarea value={storyboard} onChange={e=>setStoryboard(e.target.value)}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(storyboard).then(()=>setNotice('Storyboard disalin.')).catch(()=>setNotice('Silakan salin storyboard secara manual.'))}>Salin storyboard</button></label>
