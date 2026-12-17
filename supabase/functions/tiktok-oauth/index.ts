@@ -7,23 +7,33 @@ const CLIENT_KEY = Deno.env.get("TIKTOK_CLIENT_KEY") || "";
 const CLIENT_SECRET = Deno.env.get("TIKTOK_CLIENT_SECRET") || "";
 const REDIRECT_URI = Deno.env.get("TIKTOK_REDIRECT_URI") || "";
 const ENCRYPTION_KEY = Deno.env.get("TIKTOK_TOKEN_ENCRYPTION_KEY") || "";
-const APP_URL = Deno.env.get("APP_URL") || "https://kbtiktok.pages.dev/";
+const APP_URL = Deno.env.get("APP_URL") || "https://kbduit.web.id/";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://kbtiktok.pages.dev",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
+const allowedOrigins = new Set([
+  "https://kbduit.web.id",
+  "https://www.kbduit.web.id",
+  "https://kbtiktok.pages.dev",
+]);
+
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+  if (allowedOrigins.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
+}
 
 const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-function json(data: unknown, status = 200) {
+function json(data: unknown, status = 200, req?: Request) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...(req ? corsHeaders(req) : {}), "Content-Type": "application/json" },
   });
 }
 
@@ -57,17 +67,17 @@ function redirectResult(status: string, reason = "") {
 async function start(req: Request) {
   const authHeader = req.headers.get("Authorization") || "";
   const jwt = authHeader.replace(/^Bearer\s+/i, "");
-  if (!jwt) return json({ error: "Sesi login tidak ditemukan." }, 401);
+  if (!jwt) return json({ error: "Sesi login tidak ditemukan." }, 401, req);
 
   const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     global: { headers: { Authorization: "Bearer " + jwt } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: authData, error: authError } = await userClient.auth.getUser(jwt);
-  if (authError || !authData.user) return json({ error: "Sesi login tidak valid. Silakan masuk ulang." }, 401);
+  if (authError || !authData.user) return json({ error: "Sesi login tidak valid. Silakan masuk ulang." }, 401, req);
 
   if (!CLIENT_KEY || !CLIENT_SECRET || !REDIRECT_URI || !ENCRYPTION_KEY) {
-    return json({ error: "Konfigurasi OAuth belum lengkap. Admin perlu mengatur kredensial TikTok di Supabase Edge Function Secrets." }, 503);
+    return json({ error: "Konfigurasi OAuth belum lengkap. Admin perlu mengatur kredensial TikTok di Supabase Edge Function Secrets." }, 503, req);
   }
 
   const stateBytes = crypto.getRandomValues(new Uint8Array(32));
@@ -77,7 +87,7 @@ async function start(req: Request) {
     user_id: authData.user.id,
     expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
   });
-  if (stateError) return json({ error: "Tidak dapat memulai koneksi TikTok." }, 500);
+  if (stateError) return json({ error: "Tidak dapat memulai koneksi TikTok." }, 500, req);
 
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", CLIENT_KEY);
@@ -85,7 +95,7 @@ async function start(req: Request) {
   authorize.searchParams.set("scope", "user.info.basic");
   authorize.searchParams.set("redirect_uri", REDIRECT_URI);
   authorize.searchParams.set("state", state);
-  return json({ authorize_url: authorize.toString() });
+  return json({ authorize_url: authorize.toString() }, 200, req);
 }
 
 async function callback(req: Request) {
@@ -120,7 +130,7 @@ async function callback(req: Request) {
     body: form,
   });
   const tokenJson = await tokenResponse.json();
-  const tokenData = tokenJson?.data;
+  const tokenData = tokenJson?.data ?? tokenJson;
   if (!tokenResponse.ok || tokenJson?.error?.code && tokenJson.error.code !== "ok" || !tokenData?.access_token || !tokenData?.refresh_token || !tokenData?.open_id) {
     console.error("TikTok token exchange failed", tokenJson?.error?.code || tokenResponse.status);
     return redirectResult("error", "TikTok gagal memberikan token. Periksa konfigurasi aplikasi developer.");
@@ -136,7 +146,8 @@ async function callback(req: Request) {
     return redirectResult("error", "Izin profil dasar belum tersedia atau TikTok gagal mengembalikan profil.");
   }
 
-  const openId = profile.open_id;
+  const openId = profile.open_id;\n  const accessEncrypted = await encryptToken(tokenData.access_token);
+  const refreshEncrypted = await encryptToken(tokenData.refresh_token);
   const { data: existing } = await admin.from("tiktok_oauth_tokens")
     .select("id,user_id,account_id")
     .eq("provider_open_id", openId)
@@ -174,8 +185,6 @@ async function callback(req: Request) {
     accountId = account.id;
   }
 
-  const accessEncrypted = await encryptToken(tokenData.access_token);
-  const refreshEncrypted = await encryptToken(tokenData.refresh_token);
   const tokenPayload = {
     user_id: stateRow.user_id,
     account_id: accountId,
@@ -197,13 +206,13 @@ async function callback(req: Request) {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
   const url = new URL(req.url);
   if (req.method === "GET" && url.searchParams.has("code")) return await callback(req);
   if (req.method === "GET" && url.searchParams.has("error")) return await callback(req);
-  if (req.method !== "POST") return json({ error: "Method tidak didukung." }, 405);
+  if (req.method !== "POST") return json({ error: "Method tidak didukung." }, 405, req);
   let body: { action?: string };
-  try { body = await req.json(); } catch { return json({ error: "Body JSON tidak valid." }, 400); }
-  if (body.action !== "start") return json({ error: "Aksi tidak dikenal." }, 400);
+  try { body = await req.json(); } catch { return json({ error: "Body JSON tidak valid." }, 400, req); }
+  if (body.action !== "start") return json({ error: "Aksi tidak dikenal." }, 400, req);
   return await start(req);
 });
