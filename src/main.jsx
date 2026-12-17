@@ -314,7 +314,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
         </label>)}</div>
         <p className="storagehint">Pilih seluruh klip sesuai urutan. Tiap file maksimal 50 MB dan total seluruh klip maksimal 8 GB. Klip diunggah sementara ke Supabase, lalu GitHub Actions menjalankan FFmpeg di server. Penggabungan tidak memakai memori komputer dan tidak dikirim ke Railway.</p>
-        <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={mergeAndSave}>{mergeBusy ? "Menggabungkan…" : `Gabungkan ${flowPrompts.length} bagian dan simpan`}</button>
+        <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={mergeAndSave}>{mergeBusy ? "Menggabungkan…" : `Kirim ${flowPrompts.length} bagian ke GitHub untuk digabung`}</button>
       </>}
     </section>
 
