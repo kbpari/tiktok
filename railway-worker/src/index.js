@@ -60,7 +60,7 @@ const server = http.createServer(async (req, res) => {
       let totalBytes = 0;
       for (let i = 0; i < urls.length; i++) {
         const response = await fetch(urls[i], {signal:AbortSignal.timeout(120000)});
-        const data = await readLimited(response, 25 * 1024 * 1024);
+        const data = await readLimited(response, 50 * 1024 * 1024);
         totalBytes += data.length;
         if (totalBytes > 500 * 1024 * 1024) throw new Error('Total semua klip melebihi 500 MB.');
         const filename = 'part-' + String(i + 1).padStart(4, '0') + '.mp4';
@@ -72,7 +72,7 @@ const server = http.createServer(async (req, res) => {
       await writeFile(listPath, listLines.join('\n') + '\n');
       await runFfmpeg(['-y','-f','concat','-safe','0','-i',listPath,'-map','0:v:0','-map','0:a?','-vf','scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1','-c:v','libx264','-preset','veryfast','-crf','27','-pix_fmt','yuv420p','-c:a','aac','-b:a','64k','-movflags','+faststart',outputPath]);
       const output = await readFile(outputPath);
-      if (output.length > 200 * 1024 * 1024) throw new Error('Hasil gabungan melebihi 200 MB. Kurangi ukuran klip atau gabungkan dalam kelompok lebih kecil.');
+      if (output.length > 50 * 1024 * 1024) throw new Error('Hasil gabungan melebihi batas penyimpanan 50 MB. Kompres klip atau kurangi durasi video.');
       res.writeHead(200, {'content-type':'video/mp4','content-length':output.length,'cache-control':'no-store','access-control-allow-origin':allowedOrigin,'x-video-processing':'ffmpeg-concat-lanczos','x-video-parts':String(urls.length)});
       return res.end(output);
     } catch (error) { return json(res, 422, {error:error.message || 'Penggabungan video gagal.'}); }
