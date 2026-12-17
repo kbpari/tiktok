@@ -36,7 +36,7 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
     `Itulah hal penting tentang ${name}. ${action}`
   ];
   const voiceover = voiceoverParts.join(' ');
-  const storyboard = segments.map((part, i) => `${part.time} | ${part.label}: ${part.purpose}`).join('\\n');
+  const storyboard = segments.map((part, i) => `${part.time} | ${part.label}: ${part.purpose}`).join('\n');
   const flowPrompts = segments.map((part, i) => `Create ONE vertical TikTok video clip, exactly 10 seconds long, for PART ${i + 1} OF 3.
 FORMAT: vertical 9:16, target 1080x1920 (Full HD) or the highest resolution available in Google Flow. Do not intentionally render at 360p if a higher quality option is available.
 TOPIC: ${name}.
@@ -47,7 +47,7 @@ ACTION AND STORY: ${part.purpose}
 VOICE-OVER LANGUAGE: Indonesian. Use this exact narration for this clip: ${voiceoverParts[i]}
 CONTINUITY: Maintain the same visual identity, color palette, subject appearance, environment, lighting, and camera style across all three clips. This is clip ${i + 1} of a continuous 30-second video. Do not add opening titles or endings that belong to other parts.
 PRODUCTION: polished, photorealistic, engaging, smooth natural camera movement, clear composition, clean transitions, space for subtitles, no watermark, no fake logos, no garbled text. Keep all important action within this 10-second clip.
-ACCURACY: Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications.`).join('\\n\\n---\\n\\n');
+ACCURACY: Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications.`).join('\n\n---\n\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
   const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`]
     .filter(tag => tag.length > 1).join(' ');
@@ -90,7 +90,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   function generatePrompt() {
     if (!product.trim()) { setNotice('Isi nama produk atau topik terlebih dahulu.'); return; }
     const pack = buildContentPack({ product, audience, benefit, style, duration, cta });
-    setFlowPrompts(pack.prompt.split('\\n\\n---\\n\\n'));
+    setFlowPrompts(pack.prompt.split('\n\n---\n\n'));
     setPrompt(pack.prompt);
     setVoiceover(pack.voiceover);
     setStoryboard(pack.storyboard);
