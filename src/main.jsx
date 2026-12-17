@@ -134,37 +134,17 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       });
       if (uploadError) throw uploadError;
 
-      setNotice('Video asli tersimpan. Sedang meningkatkan resolusi ke 1080 × 1920…');
-      const { data: signedSource, error: signedError } = await supabase.storage.from('tiktok-videos').createSignedUrl(originalPath, 600);
-      if (signedError || !signedSource?.signedUrl) throw signedError || new Error('Gagal membuat tautan video sementara.');
-      const { data: authData } = await supabase.auth.getSession();
-      const workerResponse = await fetch('https://video-worker-production-88b448b4.up.railway.app/api/video/upscale', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + authData.session.access_token },
-        body: JSON.stringify({ sourceUrl: signedSource.signedUrl })
-      });
-      if (!workerResponse.ok) {
-        const failure = await workerResponse.json().catch(() => ({}));
-        throw new Error(failure.error || 'Proses peningkatan resolusi gagal.');
-      }
-      const enhancedBlob = await workerResponse.blob();
-      const enhancedFile = new File([enhancedBlob], safeName.replace(/\.mp4$/i, '') + '-1080x1920.mp4', { type: 'video/mp4' });
-      const enhancedPath = `${userId}/enhanced/${Date.now()}-${safeName}`;
-      const { error: enhancedUploadError } = await supabase.storage.from('tiktok-videos').upload(enhancedPath, enhancedFile, {
-        contentType: 'video/mp4', cacheControl: '3600', upsert: false
-      });
-      if (enhancedUploadError) throw enhancedUploadError;
-
       const { error: rowError } = await supabase.from('generated_videos').insert({
         user_id: userId, account_id: accountId || null, script_id: scriptId,
-        storage_path: enhancedPath, render_status: 'ready', duration_seconds: duration,
-        width: 1080, height: 1920, format: 'mp4'
+        storage_path: originalPath, render_status: 'ready', duration_seconds: duration,
+        format: 'mp4'
       });
       if (rowError) {
-        await supabase.storage.from('tiktok-videos').remove([path]);
+        await supabase.storage.from('tiktok-videos').remove([originalPath]);
         throw rowError;
       }
-      setNotice('Video berhasil diproses ke 1080 × 1920 (upscale Lanczos), disimpan, dan siap ditinjau. Video belum dipublikasikan ke TikTok.');
+
+      setNotice('Video asli berhasil diunggah ke Supabase, disimpan, dan siap ditinjau. Video belum dipublikasikan ke TikTok.');
       setFile(null); setPreview(''); event.target.reset();
       await loadVideos();
     } catch (error) {
