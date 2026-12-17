@@ -14,7 +14,7 @@ const nav = [
   ['Growth Monitor', TrendingUp], ['Kesehatan Akun', ShieldCheck], ['Pengaturan', Settings]
 ];
 
-const durations = [15, 30, 45, 60, 90];
+const durations = [30];
 
 function buildContentPack({ product, audience, benefit, style, duration, cta }) {
   const name = product.trim();
@@ -30,12 +30,12 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
     { label: 'BAGIAN 2 — ISI UTAMA', time: `${Math.round(duration / 3)}–${Math.round(duration * 2 / 3)} detik`, purpose: `Jelaskan inti informasi: ${why}, dengan contoh visual yang relevan.` },
     { label: 'BAGIAN 3 — PENUTUP', time: `${Math.round(duration * 2 / 3)}–${duration} detik`, purpose: `Rangkum topik dan tampilkan ajakan: "${action}".` }
   ];
-  const voiceover = [
+  const voiceoverParts = [
     `Pernah penasaran tentang ${name}? Simak ini sebentar!`,
-    `Konten kali ini membahas ${name}. ${why}.`,
-    'Perhatikan poin-poin pentingnya dan tentukan apakah informasi ini sesuai dengan kebutuhan Anda.',
-    action
-  ].join(' ');
+    `Konten kali ini membahas ${name}. ${why}. Perhatikan poin-poin pentingnya.`,
+    `Itulah hal penting tentang ${name}. ${action}`
+  ];
+  const voiceover = voiceoverParts.join(' ');
   const storyboard = segments.map((part, i) => `${part.time} | ${part.label}: ${part.purpose}`).join('\\n');
   const flowPrompts = segments.map((part, i) => `Create ONE vertical TikTok video clip, exactly 10 seconds long, for PART ${i + 1} OF 3.
 FORMAT: vertical 9:16, target 1080x1920 (Full HD) or the highest resolution available in Google Flow. Do not intentionally render at 360p if a higher quality option is available.
@@ -44,7 +44,7 @@ TARGET AUDIENCE: ${who}.
 VISUAL STYLE: ${style}.
 THIS CLIP: ${part.label} (${part.time} in the final 30-second video).
 ACTION AND STORY: ${part.purpose}
-VOICE-OVER LANGUAGE: Indonesian. Use this narration guidance: ${i === 0 ? voiceover.split(' ').slice(0, 12).join(' ') : i === 1 ? voiceover.split(' ').slice(12,  thirtyWords(voiceover)).join(' ') : action}
+VOICE-OVER LANGUAGE: Indonesian. Use this exact narration for this clip: ${voiceoverParts[i]}
 CONTINUITY: Maintain the same visual identity, color palette, subject appearance, environment, lighting, and camera style across all three clips. This is clip ${i + 1} of a continuous 30-second video. Do not add opening titles or endings that belong to other parts.
 PRODUCTION: polished, photorealistic, engaging, smooth natural camera movement, clear composition, clean transitions, space for subtitles, no watermark, no fake logos, no garbled text. Keep all important action within this 10-second clip.
 ACCURACY: Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications.`).join('\\n\\n---\\n\\n');
@@ -53,8 +53,6 @@ ACCURACY: Do not invent facts, prices, certifications, testimonials, statistics,
     .filter(tag => tag.length > 1).join(' ');
   return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags };
 }
-
-function thirtyWords(value) { return Math.min(value.split(' ').length, 30); }
 
 function VideoStudio({ session, accounts, notice, setNotice }) {
   const [product, setProduct] = React.useState('');
