@@ -14,44 +14,29 @@ const nav = [
   ['Growth Monitor', TrendingUp], ['Kesehatan Akun', ShieldCheck], ['Pengaturan', Settings]
 ];
 
-const durations = [30];
+const clipSeconds = 10;
+const durations = [30, 60, 90, 120, 180, 300, 600, 900, 1800, 3600];
 
 function buildContentPack({ product, audience, benefit, style, duration, cta }) {
   const name = product.trim();
   const who = audience.trim() || 'Pengguna TikTok di Indonesia';
   const why = benefit.trim() || 'menampilkan topik dengan jelas dan memberi informasi yang bermanfaat';
   const action = cta.trim() || 'Ikuti akun ini untuk informasi berikutnya';
-  const segments = duration === 30 ? [
-    { label: 'BAGIAN 1 — PEMBUKA', time: '0–10 detik', purpose: `Buat hook visual yang kuat dan perkenalkan topik ${name}. Akhiri dengan transisi yang mengundang penonton melihat bagian berikutnya.` },
-    { label: 'BAGIAN 2 — ISI UTAMA', time: '10–20 detik', purpose: `Jelaskan inti informasi tentang ${name}: ${why}. Tampilkan contoh atau detail visual yang relevan.` },
-    { label: 'BAGIAN 3 — PENUTUP', time: '20–30 detik', purpose: `Rangkum pesan utama tentang ${name}, lalu tampilkan ajakan: "${action}". Akhiri dengan visual yang rapi.` }
-  ] : [
-    { label: 'BAGIAN 1 — PEMBUKA', time: `0–${Math.round(duration / 3)} detik`, purpose: `Buka dengan hook visual dan perkenalkan topik ${name}.` },
-    { label: 'BAGIAN 2 — ISI UTAMA', time: `${Math.round(duration / 3)}–${Math.round(duration * 2 / 3)} detik`, purpose: `Jelaskan inti informasi: ${why}, dengan contoh visual yang relevan.` },
-    { label: 'BAGIAN 3 — PENUTUP', time: `${Math.round(duration * 2 / 3)}–${duration} detik`, purpose: `Rangkum topik dan tampilkan ajakan: "${action}".` }
-  ];
-  const voiceoverParts = [
-    `Pernah penasaran tentang ${name}? Simak ini sebentar!`,
-    `Konten kali ini membahas ${name}. ${why}. Perhatikan poin-poin pentingnya.`,
-    `Itulah hal penting tentang ${name}. ${action}`
-  ];
+  const partCount = Math.ceil(duration / clipSeconds);
+  const voiceoverParts = Array.from({ length: partCount }, (_, i) => i === 0 ? `Pernah penasaran tentang ${name}? Simak penjelasan berikut.` : i === partCount - 1 ? `Itulah hal penting tentang ${name}. ${action}` : `${name}: ${why}. Perhatikan detail dan contoh yang ditampilkan.`);
+  const segments = Array.from({ length: partCount }, (_, i) => {
+    const from = i * clipSeconds;
+    const to = Math.min((i + 1) * clipSeconds, duration);
+    const role = i === 0 ? 'PEMBUKA' : i === partCount - 1 ? 'PENUTUP' : 'ISI UTAMA';
+    const purpose = i === 0 ? `Buat hook visual dan perkenalkan ${name}.` : i === partCount - 1 ? `Rangkum ${name} dan tampilkan ajakan: ${action}.` : `Kembangkan pembahasan ${name}: ${why}. Tampilkan contoh visual yang relevan.`;
+    return { label: `BAGIAN ${i + 1} — ${role}`, time: `${from}–${to} detik`, purpose };
+  });
+  const flowPrompts = segments.map((part, i) => `Create ONE vertical 10-second TikTok clip, PART ${i + 1} OF ${partCount}. FORMAT: 9:16, target 1080x1920 or highest available. TOPIC: ${name}. AUDIENCE: ${who}. STYLE: ${style}. TIMELINE: ${part.time} of the final ${duration}-second video. ACTION: ${part.purpose} INDONESIAN VOICEOVER: ${voiceoverParts[i]} CONTINUITY: maintain the same people, wardrobe, environment, colors, lighting and camera style across all ${partCount} clips. Connect naturally to adjacent clips. No watermark, fake logos, garbled text, or invented product claims.`).join('\n\n---\n\n');
   const voiceover = voiceoverParts.join(' ');
-  const storyboard = segments.map((part, i) => `${part.time} | ${part.label}: ${part.purpose}`).join('\n');
-  const flowPrompts = segments.map((part, i) => `Create ONE vertical TikTok video clip, exactly 10 seconds long, for PART ${i + 1} OF 3.
-FORMAT: vertical 9:16, target 1080x1920 (Full HD) or the highest resolution available in Google Flow. Do not intentionally render at 360p if a higher quality option is available.
-TOPIC: ${name}.
-TARGET AUDIENCE: ${who}.
-VISUAL STYLE: ${style}.
-THIS CLIP: ${part.label} (${part.time} in the final 30-second video).
-ACTION AND STORY: ${part.purpose}
-VOICE-OVER LANGUAGE: Indonesian. Use this exact narration for this clip: ${voiceoverParts[i]}
-CONTINUITY: Maintain the same visual identity, color palette, subject appearance, environment, lighting, and camera style across all three clips. This is clip ${i + 1} of a continuous 30-second video. Do not add opening titles or endings that belong to other parts.
-PRODUCTION: polished, photorealistic, engaging, smooth natural camera movement, clear composition, clean transitions, space for subtitles, no watermark, no fake logos, no garbled text. Keep all important action within this 10-second clip.
-ACCURACY: Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications.`).join('\n\n---\n\n');
+  const storyboard = segments.map(part => `${part.time} | ${part.label}: ${part.purpose}`).join('\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
-  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`]
-    .filter(tag => tag.length > 1).join(' ');
-  return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags };
+  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`].filter(tag => tag.length > 1).join(' ');
+  return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags, partCount };
 }
 
 function VideoStudio({ session, accounts, notice, setNotice }) {
@@ -72,6 +57,8 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [preview, setPreview] = React.useState('');
   const [videos, setVideos] = React.useState([]);
   const [busy, setBusy] = React.useState(false);
+  const [mergeFiles, setMergeFiles] = React.useState([]);
+  const [mergeBusy, setMergeBusy] = React.useState(false);
 
   const loadVideos = React.useCallback(async () => {
     const { data, error } = await supabase.from('generated_videos')
@@ -91,12 +78,13 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     if (!product.trim()) { setNotice('Isi nama produk atau topik terlebih dahulu.'); return; }
     const pack = buildContentPack({ product, audience, benefit, style, duration, cta });
     setFlowPrompts(pack.prompt.split('\n\n---\n\n'));
+    setMergeFiles(Array(pack.partCount).fill(null));
     setPrompt(pack.prompt);
     setVoiceover(pack.voiceover);
     setStoryboard(pack.storyboard);
     setCaption(pack.caption);
     setHashtags(pack.hashtags);
-    setNotice('Paket konten berhasil disusun: prompt Flow, naskah narasi, storyboard, caption, dan hashtag.');
+    setNotice(`Paket konten berhasil disusun: ${pack.partCount} prompt Flow berdurasi 10 detik.`);
   }
 
   async function copyPrompt() {
@@ -193,8 +181,8 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       </div>
       <div className="actions"><button onClick={generatePrompt}>Buat prompt</button><a className="textlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer">Buka Google Flow <ExternalLink size={14}/></a></div>
       {prompt && <div className="contentpack">
-        <div className="promptbox"><div className="prompthead"><b>1. Tiga prompt Google Flow (masing-masing 10 detik)</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin semua prompt</button></div>
-          {flowPrompts.map((part, index) => <div className="flow-part" key={index}><b>Bagian {index + 1} · {index * 10}–{(index + 1) * 10} detik</b><textarea readOnly value={part}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(part).then(()=>setNotice('Prompt bagian ' + (index + 1) + ' disalin.')).catch(()=>setNotice('Silakan salin prompt secara manual.'))}>Salin bagian {index + 1}</button></div>)}
+        <div className="promptbox"><div className="prompthead"><b>1. {flowPrompts.length} prompt Google Flow (masing-masing 10 detik)</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin semua prompt</button></div>
+          {flowPrompts.map((part, index) => <div className="flow-part" key={index}><b>Bagian {index + 1} · {index * 10}–{Math.min((index + 1) * 10, duration)} detik</b><textarea readOnly value={part}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(part).then(()=>setNotice('Prompt bagian ' + (index + 1) + ' disalin.')).catch(()=>setNotice('Silakan salin prompt secara manual.'))}>Salin bagian {index + 1}</button></div>)}
         </div>
         <div className="formgrid">
           <label className="wide">2. Naskah narasi Bahasa Indonesia<textarea value={voiceover} onChange={e=>setVoiceover(e.target.value)}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(voiceover).then(()=>setNotice('Naskah narasi disalin.')).catch(()=>setNotice('Silakan salin naskah secara manual.'))}>Salin naskah</button></label>
@@ -207,7 +195,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     </section>
 
     <section className="panel">
-      <div className="panelhead"><div><h2>2. Upload hasil Google Flow</h2><p>Setelah video selesai dibuat di Google Flow, simpan sebagai MP4 lalu unggah di sini.</p></div><UploadCloud size={22}/></div>
+      <div className="panelhead"><div><h2>2. Upload satu video MP4</h2><p>Setelah video selesai dibuat di Google Flow, simpan sebagai MP4 lalu unggah di sini.</p></div><UploadCloud size={22}/></div>
       <form onSubmit={uploadVideo}>
         <div className="formgrid">
           <label>Akun TikTok tujuan (opsional)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Pilih nanti</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select></label>
@@ -221,7 +209,22 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     </section>
 
     <section className="panel">
-      <div className="panelhead"><div><h2>3. Video tersimpan</h2><p>Video yang sudah diunggah akan muncul di sini. Tautan pratinjau berlaku sementara.</p></div><span className="stepbadge">{videos.length} VIDEO</span></div>
+      <div className="panelhead"><div><h2>3. Gabungkan Video</h2><p>Jumlah slot mengikuti jumlah prompt yang dibuat berdasarkan durasi target.</p></div><Clapperboard size={22}/></div>
+      {!flowPrompts.length ? <div className="empty"><Video size={26}/><p>Buat prompt terlebih dahulu untuk menyiapkan slot video.</p></div> : <>
+        <p><b>{flowPrompts.length} bagian</b> · target {duration} detik · urutan otomatis</p>
+        <div className="merge-grid">{flowPrompts.map((_, index) => <label className="merge-part" key={index}>
+          <b>Bagian {index + 1}</b><small>{index * 10}–{Math.min((index + 1) * 10, duration)} detik</small>
+          <input type="file" accept="video/mp4,.mp4" onChange={e=>setMergeFiles(old=>old.map((f,i)=>i===index?(e.target.files?.[0]||null):f))}/>
+          <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
+        </label>)}</div>
+        <p className="storagehint">Pilih seluruh klip sesuai urutan. Penggabungan otomatis menggunakan FFmpeg di Railway.</p>
+        <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={()=>setNotice("Slot video sudah disiapkan. Endpoint penggabungan sedang dipasang.")}>{mergeBusy ? "Menggabungkan…" : `Gabungkan ${flowPrompts.length} bagian`}</button>
+      </>}
+    </section>
+
+    <section className="panel">
+      <div className="panelhead"><div><h2>4. Video tersimpan</h2>    <section className="panel">
+      <div className="panelhead"><div><h2>4. Video tersimpan</h2><p>Video yang sudah diunggah akan muncul di sini. Tautan pratinjau berlaku sementara.</p></div><span className="stepbadge">{videos.length} VIDEO</span></div>
       {videos.length === 0 ? <div className="empty"><Video size={28}/><p>Belum ada video. Buat prompt dan unggah video pertama Anda.</p></div> :
         <div className="videogrid">{videos.map(v=><article className="videocard" key={v.id}>
           {v.signedUrl ? <video src={v.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
