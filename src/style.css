@@ -9,3 +9,8 @@
 .signupsteps{display:grid;gap:10px;padding-left:22px;color:#d5d6de;font-size:12px;line-height:1.6}.signupsteps li{padding-left:4px}.signupsteps li::marker{color:#ff8297;font-weight:700}
 
 .contentpack{margin-top:18px}.inlinecopy{justify-self:start;background:#292a32;color:#e6e6eb;border:1px solid #3b3c46;border-radius:7px;padding:7px 11px;font-size:11px;cursor:pointer}.contentpack .formgrid{margin-bottom:0}
+
+
+/* Dynamic Google Flow clip uploader */
+.merge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:16px 0}.merge-part{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line,#d9dee8);border-radius:12px;background:var(--surface,#fff)}.merge-part small{color:var(--muted,#667085)}.merge-part input[type=file]{max-width:100%;font-size:12px}.merge-file{font-size:13px;overflow-wrap:anywhere}.merge-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:var(--soft,#f4f6fa)}
+@media(max-width:640px){.merge-grid{grid-template-columns:1fr}.merge-summary{flex-direction:column}}
