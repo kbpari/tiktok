@@ -35,7 +35,7 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
     `${Math.round(duration * 0.75)}-${duration} detik | PENUTUP: rangkum pesan utama dan tampilkan CTA: "${action}".`
   ].join('\\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
-  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', '#${name.replace(/[^a-zA-Z0-9]/g, '')}']
+  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`]
     .filter(tag => tag.length > 1).join(' ');
   const prompt = `Create a ${duration}-second vertical TikTok video (9:16, 1080x1920).
 
