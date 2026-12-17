@@ -2,7 +2,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Users, Lightbulb, Clapperboard, CalendarDays, TrendingUp, ShieldCheck, Settings, LogIn, Copy, UploadCloud, Video, ExternalLink, RefreshCw, UserPlus, ImagePlus } from 'lucide-react';
+import { LayoutDashboard, Users, Lightbulb, Clapperboard, CalendarDays, TrendingUp, ShieldCheck, Settings, LogIn, Copy, Video, ExternalLink, UserPlus, ImagePlus } from 'lucide-react';
 import './style.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -58,10 +58,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [hashtags, setHashtags] = React.useState('');
   const [caption, setCaption] = React.useState('');
   const [accountId, setAccountId] = React.useState('');
-  const [file, setFile] = React.useState(null);
-  const [preview, setPreview] = React.useState('');
   const [videos, setVideos] = React.useState([]);
-  const [busy, setBusy] = React.useState(false);
   const [mergeFiles, setMergeFiles] = React.useState([]);
   const [mergeBusy, setMergeBusy] = React.useState(false);
 
@@ -96,61 +93,6 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     if (!prompt) return;
     try { await navigator.clipboard.writeText(prompt); setNotice('Semua prompt berhasil disalin.'); }
     catch { setNotice('Clipboard tidak tersedia. Pilih dan salin teks prompt secara manual.'); }
-  }
-
-  function chooseFile(event) {
-    const selected = event.target.files?.[0] || null;
-    setFile(selected);
-    setPreview(selected ? URL.createObjectURL(selected) : '');
-    if (selected && (selected.type !== 'video/mp4' || selected.size > 50 * 1024 * 1024)) {
-      setNotice('File harus MP4 dan maksimal 50 MB.'); setFile(null); setPreview(''); event.target.value = '';
-    } else if (selected) setNotice('');
-  }
-
-  async function uploadVideo(event) {
-    event.preventDefault();
-    if (!file) { setNotice('Pilih file MP4 terlebih dahulu.'); return; }
-    if (!product.trim()) { setNotice('Isi nama produk atau topik terlebih dahulu.'); return; }
-    setBusy(true); setNotice('');
-    const userId = session.user.id;
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-    const path = `${userId}/${Date.now()}-${safeName}`;
-    const tags = hashtags.split(/\\s+/).map(tag => tag.trim()).filter(tag => tag.startsWith('#'));
-    const defaultCaption = caption.trim() || `${product.trim()} — ${cta.trim() || 'Lihat detailnya sekarang'}`;
-    const savedScript = [ 'NASKAH NARASI:', voiceover, '', 'STORYBOARD:', storyboard, '', 'PROMPT GOOGLE FLOW:', prompt ].filter(Boolean).join('\n');
-    let scriptId = null;
-    try {
-      const { data: script, error: scriptError } = await supabase.from('video_scripts').insert({
-        user_id: userId, account_id: accountId || null, title: product.trim(),
-        script_text: savedScript || `Video hasil Google Flow untuk: ${product.trim()}`,
-        caption: defaultCaption, hashtags: tags, language: 'id', status: 'ready'
-      }).select('id').single();
-      if (scriptError) throw scriptError;
-      scriptId = script.id;
-
-      const originalPath = `${userId}/originals/${Date.now()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage.from('tiktok-videos').upload(originalPath, file, {
-        contentType: 'video/mp4', cacheControl: '3600', upsert: false
-      });
-      if (uploadError) throw uploadError;
-
-      const { error: rowError } = await supabase.from('generated_videos').insert({
-        user_id: userId, account_id: accountId || null, script_id: scriptId,
-        storage_path: originalPath, render_status: 'ready', duration_seconds: duration,
-        format: 'mp4'
-      });
-      if (rowError) {
-        await supabase.storage.from('tiktok-videos').remove([originalPath]);
-        throw rowError;
-      }
-
-      setNotice('Video asli berhasil diunggah ke Supabase, disimpan, dan siap ditinjau. Video belum dipublikasikan ke TikTok.');
-      setFile(null); setPreview(''); event.target.reset();
-      await loadVideos();
-    } catch (error) {
-      if (scriptId) await supabase.from('video_scripts').delete().eq('id', scriptId);
-      setNotice(error.message || 'Upload gagal.');
-    } finally { setBusy(false); }
   }
 
   async function mergeAndSave() {
@@ -271,21 +213,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     </section>
 
     <section className="panel">
-      <div className="panelhead"><div><h2>2. Upload satu video MP4</h2><p>Setelah video selesai dibuat di Google Flow, simpan sebagai MP4 lalu unggah di sini.</p></div><UploadCloud size={22}/></div>
-      <form onSubmit={uploadVideo}>
-        <div className="formgrid">
-          <label>Akun TikTok tujuan (opsional)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Pilih nanti</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select></label>
-          <label>Caption video<input value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Tulis caption untuk TikTok"/></label>
-        </div>
-        <label className="uploadzone"><UploadCloud size={28}/><b>{file ? file.name : 'Pilih video MP4 dari komputer'}</b><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · siap diunggah` : 'MP4 · maksimal 50 MB · file asli disimpan tanpa penggabungan'}</span><input type="file" accept="video/mp4,.mp4" onChange={chooseFile}/></label>
-        {preview && <video className="localpreview" src={preview} controls/>}
-        <div className="actions"><button type="submit" disabled={busy || !file}>{busy ? 'Mengunggah…' : 'Upload dan simpan video'}</button><button type="button" className="secondary" onClick={loadVideos}><RefreshCw size={14}/> Muat ulang daftar</button></div>
-      </form>
-      <p className="storagehint">Penyimpanan privat Supabase. Upload satu video hanya menyimpan file asli; penggabungan beberapa bagian dilakukan terpisah melalui FFmpeg. Video tidak otomatis dipublikasikan.</p>
-    </section>
-
-    <section className="panel">
-      <div className="panelhead"><div><h2>3. Gabungkan Video</h2><p>Jumlah slot mengikuti jumlah prompt yang dibuat berdasarkan durasi target.</p></div><Clapperboard size={22}/></div>
+      <div className="panelhead"><div><h2>2. Gabungkan Video</h2><p>Jumlah slot mengikuti jumlah prompt yang dibuat berdasarkan durasi target.</p></div><Clapperboard size={22}/></div>
       {!flowPrompts.length ? <div className="empty"><Video size={26}/><p>Buat prompt terlebih dahulu untuk menyiapkan slot video.</p></div> : <>
         <p><b>{flowPrompts.length} bagian</b> · target {formatDuration(duration)} · urutan otomatis</p>
         <div className="merge-grid">{flowPrompts.map((_, index) => <label className="merge-part" key={index}>
@@ -293,22 +221,13 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <input type="file" accept="video/mp4,.mp4" onChange={e=>setMergeFiles(old=>old.map((f,i)=>i===index?(e.target.files?.[0]||null):f))}/>
           <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
         </label>)}</div>
-        <p className="storagehint">Pilih seluruh klip sesuai urutan. Tiap file maksimal 50 MB dan total seluruh klip maksimal 8 GB. Klip diunggah sementara ke Supabase, lalu GitHub Actions menjalankan FFmpeg di server. Penggabungan tidak memakai memori komputer dan tidak dikirim ke Railway.</p>
+        <p className="storagehint">Pilih seluruh klip sesuai urutan. Tiap file maksimal 50 MB dan total seluruh klip maksimal 8 GB. Klip diunggah sementara ke Supabase, lalu GitHub Actions menjalankan FFmpeg di server. Hasil gabungan disimpan otomatis ke Supabase. Video tidak otomatis dipublikasikan ke TikTok.</p>
         <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={mergeAndSave}>{mergeBusy ? "Menggabungkan…" : `Kirim ${flowPrompts.length} bagian ke GitHub untuk digabung`}</button>
       </>}
     </section>
 
     <section className="panel">
-      <div className="panelhead"><div><h2>4. Video asli tersimpan</h2><p>Hanya file MP4 yang diunggah satu per satu. File ini belum digabung dengan klip lain.</p></div><span className="stepbadge">{videos.filter(v=>v.storage_path?.includes('/originals/')).length} VIDEO</span></div>
-      {videos.filter(v=>v.storage_path?.includes('/originals/')).length === 0 ? <div className="empty"><Video size={28}/><p>Belum ada video asli yang diunggah.</p></div> :
-        <div className="videogrid">{videos.filter(v=>v.storage_path?.includes('/originals/')).map(v=><article className="videocard" key={v.id}>
-          {v.signedUrl ? <video src={v.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
-          <div className="videoinfo"><b>{v.video_scripts?.title || 'Video asli'}</b><small>FILE ASLI · {new Date(v.created_at).toLocaleString('id-ID')} · {v.duration_seconds || '-'} detik</small><small>{v.video_scripts?.caption || 'Belum ada caption'}</small><span className="readytag">Asli · belum dipublikasikan</span></div>
-        </article>)}</div>}
-    </section>
-
-    <section className="panel">
-      <div className="panelhead"><div><h2>5. Hasil video gabungan</h2><p>Hanya video final yang dibuat dari beberapa bagian menggunakan FFmpeg.</p></div><span className="stepbadge">{videos.filter(v=>v.storage_path?.includes('/merged/')).length} VIDEO</span></div>
+      <div className="panelhead"><div><h2>3. Hasil video gabungan</h2><p>Hanya video final yang dibuat dari beberapa bagian menggunakan FFmpeg.</p></div><span className="stepbadge">{videos.filter(v=>v.storage_path?.includes('/merged/')).length} VIDEO</span></div>
       {videos.filter(v=>v.storage_path?.includes('/merged/')).length === 0 ? <div className="empty"><Clapperboard size={28}/><p>Belum ada hasil penggabungan. Unggah bagian-bagian video melalui menu Gabungkan Video.</p></div> :
         <div className="videogrid">{videos.filter(v=>v.storage_path?.includes('/merged/')).map(v=><article className="videocard" key={v.id}>
           {v.signedUrl ? <video src={v.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
