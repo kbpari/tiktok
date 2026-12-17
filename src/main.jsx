@@ -168,6 +168,45 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     } finally { setBusy(false); }
   }
 
+  async function mergeAndSave() {
+    if (!flowPrompts.length || mergeFiles.length !== flowPrompts.length || mergeFiles.some(file => !file)) { setNotice('Lengkapi semua slot video sesuai jumlah bagian.'); return; }
+    if (mergeFiles.some(file => file.type !== 'video/mp4' || file.size > 50 * 1024 * 1024)) { setNotice('Setiap bagian harus MP4 dan maksimal 50 MB.'); return; }
+    setMergeBusy(true); setNotice('Mengunggah klip dan menggabungkan sesuai urutan…');
+    let scriptId = null;
+    try {
+      const userId = session.user.id;
+      const sourceUrls = [];
+      for (let i = 0; i < mergeFiles.length; i++) {
+        const file = mergeFiles[i];
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+        const sourcePath = `${userId}/merge-sources/${Date.now()}-${i + 1}-${safeName}`;
+        const { error } = await supabase.storage.from('tiktok-videos').upload(sourcePath, file, { contentType:'video/mp4', cacheControl:'3600', upsert:false });
+        if (error) throw error;
+        const { data: signed, error: signedError } = await supabase.storage.from('tiktok-videos').createSignedUrl(sourcePath, 3600);
+        if (signedError || !signed?.signedUrl) throw signedError || new Error('Gagal membuat tautan sementara.');
+        sourceUrls.push(signed.signedUrl);
+      }
+      const { data: authData } = await supabase.auth.getSession();
+      const response = await fetch('https://video-worker-production-88b448b4.up.railway.app/api/video/merge', { method:'POST', headers:{ 'content-type':'application/json', authorization:'Bearer ' + authData.session.access_token }, body:JSON.stringify({ sourceUrls }) });
+      if (!response.ok) { const err = await response.json().catch(()=>({})); throw new Error(err.error || 'Penggabungan gagal.'); }
+      const blob = await response.blob();
+      if (blob.size > 50 * 1024 * 1024) throw new Error('Hasil video lebih dari 50 MB, melebihi batas upload website saat ini.');
+      const outputFile = new File([blob], 'video-gabungan.mp4', { type:'video/mp4' });
+      const outputPath = `${userId}/merged/${Date.now()}-video-gabungan.mp4`;
+      const { error: saveError } = await supabase.storage.from('tiktok-videos').upload(outputPath, outputFile, { contentType:'video/mp4', cacheControl:'3600', upsert:false });
+      if (saveError) throw saveError;
+      const savedScript = ['NASKAH NARASI:',voiceover,'','STORYBOARD:',storyboard,'','PROMPT GOOGLE FLOW:',prompt].join('\n');
+      const { data: script, error: scriptError } = await supabase.from('video_scripts').insert({ user_id:userId, account_id:accountId || null, title:product.trim(), script_text:savedScript, caption:caption.trim(), hashtags:hashtags.split(/\s+/).filter(x=>x.startsWith('#')), language:'id', status:'ready' }).select('id').single();
+      if (scriptError) throw scriptError;
+      scriptId = script.id;
+      const { error: rowError } = await supabase.from('generated_videos').insert({ user_id:userId, account_id:accountId || null, script_id:scriptId, storage_path:outputPath, render_status:'ready', duration_seconds:duration, width:1080, height:1920, format:'mp4' });
+      if (rowError) throw rowError;
+      setNotice(`Berhasil menggabungkan ${mergeFiles.length} bagian menjadi satu video dan menyimpannya.`);
+      setMergeFiles(Array(flowPrompts.length).fill(null));
+      await loadVideos();
+    } catch (error) { if (scriptId) await supabase.from('video_scripts').delete().eq('id',scriptId); setNotice(error.message || 'Penggabungan video gagal.'); }
+    finally { setMergeBusy(false); }
+  }
   return <div className="studio">
     <section className="panel">
       <div className="panelhead"><div><h2>1. Buat prompt Google Flow</h2><p>Isi detail produk. Website menyusun prompt siap salin untuk Google Flow.</p></div><span className="stepbadge">PROMPT AI</span></div>
@@ -218,7 +257,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
         </label>)}</div>
         <p className="storagehint">Pilih seluruh klip sesuai urutan. Penggabungan otomatis menggunakan FFmpeg di Railway.</p>
-        <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={()=>setNotice("Slot video sudah disiapkan. Endpoint penggabungan sedang dipasang.")}>{mergeBusy ? "Menggabungkan…" : `Gabungkan ${flowPrompts.length} bagian`}</button>
+        <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={mergeAndSave}>{mergeBusy ? "Menggabungkan…" : `Gabungkan ${flowPrompts.length} bagian dan simpan`}</button>
       </>}
     </section>
 
