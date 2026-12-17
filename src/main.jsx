@@ -21,42 +21,40 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
   const who = audience.trim() || 'Pengguna TikTok di Indonesia';
   const why = benefit.trim() || 'menampilkan topik dengan jelas dan memberi informasi yang bermanfaat';
   const action = cta.trim() || 'Ikuti akun ini untuk informasi berikutnya';
-  const hook = `Pernah penasaran tentang ${name}? Simak ini sebentar!`;
+  const segments = duration === 30 ? [
+    { label: 'BAGIAN 1 — PEMBUKA', time: '0–10 detik', purpose: `Buat hook visual yang kuat dan perkenalkan topik ${name}. Akhiri dengan transisi yang mengundang penonton melihat bagian berikutnya.` },
+    { label: 'BAGIAN 2 — ISI UTAMA', time: '10–20 detik', purpose: `Jelaskan inti informasi tentang ${name}: ${why}. Tampilkan contoh atau detail visual yang relevan.` },
+    { label: 'BAGIAN 3 — PENUTUP', time: '20–30 detik', purpose: `Rangkum pesan utama tentang ${name}, lalu tampilkan ajakan: "${action}". Akhiri dengan visual yang rapi.` }
+  ] : [
+    { label: 'BAGIAN 1 — PEMBUKA', time: `0–${Math.round(duration / 3)} detik`, purpose: `Buka dengan hook visual dan perkenalkan topik ${name}.` },
+    { label: 'BAGIAN 2 — ISI UTAMA', time: `${Math.round(duration / 3)}–${Math.round(duration * 2 / 3)} detik`, purpose: `Jelaskan inti informasi: ${why}, dengan contoh visual yang relevan.` },
+    { label: 'BAGIAN 3 — PENUTUP', time: `${Math.round(duration * 2 / 3)}–${duration} detik`, purpose: `Rangkum topik dan tampilkan ajakan: "${action}".` }
+  ];
   const voiceover = [
-    hook,
+    `Pernah penasaran tentang ${name}? Simak ini sebentar!`,
     `Konten kali ini membahas ${name}. ${why}.`,
     'Perhatikan poin-poin pentingnya dan tentukan apakah informasi ini sesuai dengan kebutuhan Anda.',
     action
   ].join(' ');
-  const storyboard = [
-    `0-3 detik | HOOK: tampilkan visual pembuka yang kuat untuk menarik perhatian penonton.`,
-    `3-${Math.max(6, Math.round(duration * 0.35))} detik | PENGENALAN: perkenalkan ${name} dengan visual yang relevan.`,
-    `${Math.max(6, Math.round(duration * 0.35))}-${Math.round(duration * 0.75)} detik | ISI UTAMA: jelaskan ${why}; tampilkan detail dan contoh visual.`,
-    `${Math.round(duration * 0.75)}-${duration} detik | PENUTUP: rangkum pesan utama dan tampilkan CTA: "${action}".`
-  ].join('\n');
+  const storyboard = segments.map((part, i) => `${part.time} | ${part.label}: ${part.purpose}`).join('\\n');
+  const flowPrompts = segments.map((part, i) => `Create ONE vertical TikTok video clip, exactly 10 seconds long, for PART ${i + 1} OF 3.
+FORMAT: vertical 9:16, target 1080x1920 (Full HD) or the highest resolution available in Google Flow. Do not intentionally render at 360p if a higher quality option is available.
+TOPIC: ${name}.
+TARGET AUDIENCE: ${who}.
+VISUAL STYLE: ${style}.
+THIS CLIP: ${part.label} (${part.time} in the final 30-second video).
+ACTION AND STORY: ${part.purpose}
+VOICE-OVER LANGUAGE: Indonesian. Use this narration guidance: ${i === 0 ? voiceover.split(' ').slice(0, 12).join(' ') : i === 1 ? voiceover.split(' ').slice(12,  thirtyWords(voiceover)).join(' ') : action}
+CONTINUITY: Maintain the same visual identity, color palette, subject appearance, environment, lighting, and camera style across all three clips. This is clip ${i + 1} of a continuous 30-second video. Do not add opening titles or endings that belong to other parts.
+PRODUCTION: polished, photorealistic, engaging, smooth natural camera movement, clear composition, clean transitions, space for subtitles, no watermark, no fake logos, no garbled text. Keep all important action within this 10-second clip.
+ACCURACY: Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications.`).join('\\n\\n---\\n\\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
   const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`]
     .filter(tag => tag.length > 1).join(' ');
-  const prompt = `Create a ${duration}-second vertical TikTok video (9:16, 1080x1920).
-
-TOPIC: ${name}.
-TARGET AUDIENCE: ${who}.
-KEY MESSAGE: ${why}.
-VISUAL STYLE: ${style}.
-
-STORYBOARD:
-${storyboard}
-
-INDONESIAN VOICE-OVER:
-"${voiceover}"
-
-PRODUCTION DIRECTION:
-Create a polished, engaging, photorealistic video with a clear visual hook, relevant Indonesian setting, natural camera movement, readable composition, consistent subjects, clean transitions, and safe space for subtitles. Match the pacing to the ${duration}-second duration. Use natural Indonesian narration if supported and subtle background music.
-
-ACCURACY AND SAFETY:
-Do not invent facts, prices, certifications, testimonials, statistics, health benefits, or product specifications. Do not create fake logos or garbled text. Keep visuals relevant to the topic and avoid watermarks.`;
-  return { prompt, voiceover, storyboard, caption, hashtags };
+  return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags };
 }
+
+function thirtyWords(value) { return Math.min(value.split(' ').length, 30); }
 
 function VideoStudio({ session, accounts, notice, setNotice }) {
   const [product, setProduct] = React.useState('');
