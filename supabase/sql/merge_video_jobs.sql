@@ -27,5 +27,9 @@ drop policy if exists "Users can view their own merge jobs" on public.merge_vide
 create policy "Users can view their own merge jobs"
   on public.merge_video_jobs for select to authenticated
   using ((select auth.uid()) = user_id);
-grant select on public.merge_video_jobs to authenticated;
+drop policy if exists "Users can create their own merge jobs" on public.merge_video_jobs;
+create policy "Users can create their own merge jobs"
+  on public.merge_video_jobs for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+grant select, insert on public.merge_video_jobs to authenticated;
 grant all on public.merge_video_jobs to service_role;
