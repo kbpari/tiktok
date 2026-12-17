@@ -135,21 +135,43 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       if (scriptError) throw scriptError;
       scriptId = script.id;
 
-      const { error: uploadError } = await supabase.storage.from('tiktok-videos').upload(path, file, {
+      const originalPath = `${userId}/originals/${Date.now()}-${safeName}`;
+      const { error: uploadError } = await supabase.storage.from('tiktok-videos').upload(originalPath, file, {
         contentType: 'video/mp4', cacheControl: '3600', upsert: false
       });
       if (uploadError) throw uploadError;
 
+      setNotice('Video asli tersimpan. Sedang meningkatkan resolusi ke 1080 × 1920…');
+      const { data: signedSource, error: signedError } = await supabase.storage.from('tiktok-videos').createSignedUrl(originalPath, 600);
+      if (signedError || !signedSource?.signedUrl) throw signedError || new Error('Gagal membuat tautan video sementara.');
+      const { data: authData } = await supabase.auth.getSession();
+      const workerResponse = await fetch('https://video-worker-production-88b448b4.up.railway.app/api/video/upscale', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + authData.session.access_token },
+        body: JSON.stringify({ sourceUrl: signedSource.signedUrl })
+      });
+      if (!workerResponse.ok) {
+        const failure = await workerResponse.json().catch(() => ({}));
+        throw new Error(failure.error || 'Proses peningkatan resolusi gagal.');
+      }
+      const enhancedBlob = await workerResponse.blob();
+      const enhancedFile = new File([enhancedBlob], safeName.replace(/\.mp4$/i, '') + '-1080x1920.mp4', { type: 'video/mp4' });
+      const enhancedPath = `${userId}/enhanced/${Date.now()}-${safeName}`;
+      const { error: enhancedUploadError } = await supabase.storage.from('tiktok-videos').upload(enhancedPath, enhancedFile, {
+        contentType: 'video/mp4', cacheControl: '3600', upsert: false
+      });
+      if (enhancedUploadError) throw enhancedUploadError;
+
       const { error: rowError } = await supabase.from('generated_videos').insert({
         user_id: userId, account_id: accountId || null, script_id: scriptId,
-        storage_path: path, render_status: 'ready', duration_seconds: duration,
+        storage_path: enhancedPath, render_status: 'ready', duration_seconds: duration,
         width: 1080, height: 1920, format: 'mp4'
       });
       if (rowError) {
         await supabase.storage.from('tiktok-videos').remove([path]);
         throw rowError;
       }
-      setNotice('Video berhasil diunggah dan disimpan. Video belum dipublikasikan ke TikTok.');
+      setNotice('Video berhasil diproses ke 1080 × 1920 (upscale Lanczos), disimpan, dan siap ditinjau. Video belum dipublikasikan ke TikTok.');
       setFile(null); setPreview(''); event.target.reset();
       await loadVideos();
     } catch (error) {
@@ -191,11 +213,11 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <label>Akun TikTok tujuan (opsional)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Pilih nanti</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select></label>
           <label>Caption video<input value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Tulis caption untuk TikTok"/></label>
         </div>
-        <label className="uploadzone"><UploadCloud size={28}/><b>{file ? file.name : 'Pilih video MP4 dari komputer'}</b><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · siap diunggah` : 'MP4 · maksimal 50 MB per file'}</span><input type="file" accept="video/mp4,.mp4" onChange={chooseFile}/></label>
+        <label className="uploadzone"><UploadCloud size={28}/><b>{file ? file.name : 'Pilih video MP4 dari komputer'}</b><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · siap diunggah` : 'MP4 · maksimal 50 MB · akan di-upscale ke 1080 × 1920'}</span><input type="file" accept="video/mp4,.mp4" onChange={chooseFile}/></label>
         {preview && <video className="localpreview" src={preview} controls/>}
         <div className="actions"><button type="submit" disabled={busy || !file}>{busy ? 'Mengunggah…' : 'Upload dan simpan video'}</button><button type="button" className="secondary" onClick={loadVideos}><RefreshCw size={14}/> Muat ulang daftar</button></div>
       </form>
-      <p className="storagehint">Penyimpanan privat Supabase. Maksimum upload mengikuti batas bucket 50 MB; video tidak otomatis dipublikasikan.</p>
+      <p className="storagehint">Penyimpanan privat Supabase. Upscale 1080 × 1920 memakai FFmpeg Lanczos (bukan AI generatif); file asli tetap disimpan. Video tidak otomatis dipublikasikan.</p>
     </section>
 
     <section className="panel">
