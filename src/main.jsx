@@ -277,6 +277,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
 }
 
 
+// Keep account setup as a top-level component after the VideoStudio JSX closes.
 function TikTokAccountSetup({ session, notice, setNotice }) {
   const [profile, setProfile] = React.useState({ display_name:'', desired_username:'', bio:'', category:'', website:'', signup_method:'email', profile_image_path:null });
   const [avatar, setAvatar] = React.useState(null);
