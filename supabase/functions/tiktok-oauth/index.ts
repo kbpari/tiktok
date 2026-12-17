@@ -146,7 +146,8 @@ async function callback(req: Request) {
     return redirectResult("error", "Izin profil dasar belum tersedia atau TikTok gagal mengembalikan profil.");
   }
 
-  const openId = profile.open_id;\n  const accessEncrypted = await encryptToken(tokenData.access_token);
+  const openId = profile.open_id;
+  const accessEncrypted = await encryptToken(tokenData.access_token);
   const refreshEncrypted = await encryptToken(tokenData.refresh_token);
   const { data: existing } = await admin.from("tiktok_oauth_tokens")
     .select("id,user_id,account_id")
