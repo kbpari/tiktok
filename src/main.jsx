@@ -1,3 +1,4 @@
+// Build fix: keep VideoStudio JSX structure validated before account setup.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
