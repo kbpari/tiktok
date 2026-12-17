@@ -277,11 +277,11 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <label>Akun TikTok tujuan (opsional)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Pilih nanti</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select></label>
           <label>Caption video<input value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Tulis caption untuk TikTok"/></label>
         </div>
-        <label className="uploadzone"><UploadCloud size={28}/><b>{file ? file.name : 'Pilih video MP4 dari komputer'}</b><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · siap diunggah` : 'MP4 · maksimal 50 MB · akan di-upscale ke 1080 × 1920'}</span><input type="file" accept="video/mp4,.mp4" onChange={chooseFile}/></label>
+        <label className="uploadzone"><UploadCloud size={28}/><b>{file ? file.name : 'Pilih video MP4 dari komputer'}</b><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · siap diunggah` : 'MP4 · maksimal 50 MB · file asli disimpan tanpa penggabungan'}</span><input type="file" accept="video/mp4,.mp4" onChange={chooseFile}/></label>
         {preview && <video className="localpreview" src={preview} controls/>}
         <div className="actions"><button type="submit" disabled={busy || !file}>{busy ? 'Mengunggah…' : 'Upload dan simpan video'}</button><button type="button" className="secondary" onClick={loadVideos}><RefreshCw size={14}/> Muat ulang daftar</button></div>
       </form>
-      <p className="storagehint">Penyimpanan privat Supabase. Upscale 1080 × 1920 memakai FFmpeg Lanczos (bukan AI generatif); file asli tetap disimpan. Video tidak otomatis dipublikasikan.</p>
+      <p className="storagehint">Penyimpanan privat Supabase. Upload satu video hanya menyimpan file asli; penggabungan beberapa bagian dilakukan terpisah melalui FFmpeg. Video tidak otomatis dipublikasikan.</p>
     </section>
 
     <section className="panel">
@@ -299,11 +299,20 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     </section>
 
     <section className="panel">
-      <div className="panelhead"><div><h2>4. Video tersimpan</h2><p>Video yang sudah diunggah akan muncul di sini. Tautan pratinjau berlaku sementara.</p></div><span className="stepbadge">{videos.length} VIDEO</span></div>
-      {videos.length === 0 ? <div className="empty"><Video size={28}/><p>Belum ada video. Buat prompt dan unggah video pertama Anda.</p></div> :
-        <div className="videogrid">{videos.map(v=><article className="videocard" key={v.id}>
+      <div className="panelhead"><div><h2>4. Video asli tersimpan</h2><p>Hanya file MP4 yang diunggah satu per satu. File ini belum digabung dengan klip lain.</p></div><span className="stepbadge">{videos.filter(v=>v.storage_path?.includes('/originals/')).length} VIDEO</span></div>
+      {videos.filter(v=>v.storage_path?.includes('/originals/')).length === 0 ? <div className="empty"><Video size={28}/><p>Belum ada video asli yang diunggah.</p></div> :
+        <div className="videogrid">{videos.filter(v=>v.storage_path?.includes('/originals/')).map(v=><article className="videocard" key={v.id}>
           {v.signedUrl ? <video src={v.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
-          <div className="videoinfo"><b>{v.video_scripts?.title || 'Video TikTok'}</b><small>{new Date(v.created_at).toLocaleString('id-ID')} · {v.duration_seconds || '-'} detik</small><small>{v.video_scripts?.caption || 'Belum ada caption'}</small><span className="readytag">Siap ditinjau · belum dipublikasikan</span></div>
+          <div className="videoinfo"><b>{v.video_scripts?.title || 'Video asli'}</b><small>FILE ASLI · {new Date(v.created_at).toLocaleString('id-ID')} · {v.duration_seconds || '-'} detik</small><small>{v.video_scripts?.caption || 'Belum ada caption'}</small><span className="readytag">Asli · belum dipublikasikan</span></div>
+        </article>)}</div>}
+    </section>
+
+    <section className="panel">
+      <div className="panelhead"><div><h2>5. Hasil video gabungan</h2><p>Hanya video final yang dibuat dari beberapa bagian menggunakan FFmpeg.</p></div><span className="stepbadge">{videos.filter(v=>v.storage_path?.includes('/merged/')).length} VIDEO</span></div>
+      {videos.filter(v=>v.storage_path?.includes('/merged/')).length === 0 ? <div className="empty"><Clapperboard size={28}/><p>Belum ada hasil penggabungan. Unggah bagian-bagian video melalui menu Gabungkan Video.</p></div> :
+        <div className="videogrid">{videos.filter(v=>v.storage_path?.includes('/merged/')).map(v=><article className="videocard" key={v.id}>
+          {v.signedUrl ? <video src={v.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
+          <div className="videoinfo"><b>{v.video_scripts?.title || 'Video gabungan'}</b><small>HASIL GABUNGAN · {new Date(v.created_at).toLocaleString('id-ID')} · {v.duration_seconds || '-'} detik</small><small>{v.video_scripts?.caption || 'Belum ada caption'}</small><span className="readytag">Hasil final · belum dipublikasikan</span></div>
         </article>)}</div>}
     </section>
   </div>;
