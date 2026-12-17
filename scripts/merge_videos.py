@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import tempfile
+from datetime import datetime, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -80,8 +81,8 @@ try:
         output_path = f"{job['user_id']}/merged/{JOB_ID}-video-gabungan.mp4"
         upload_headers = dict(HEADERS)
         upload_headers.update({"Content-Type": "video/mp4", "x-upsert": "true"})
-        req = urllib.request.Request(storage_url(output_path), data=output.read_bytes(),
-                                     headers=upload_headers, method="POST")
+        req = urllib.request.Request(storage_url(output_path), data=open(output, "rb"),
+                                     headers={**upload_headers, "Content-Length": str(output.stat().st_size)}, method="POST")
         with urllib.request.urlopen(req, timeout=600):
             pass
 
@@ -112,7 +113,7 @@ try:
         update_job({
             "status": "succeeded", "output_path": output_path,
             "script_id": script_id, "generated_video_id": video_result[0]["id"],
-            "error_message": None, "updated_at": "now()", "completed_at": "now()"
+            "error_message": None, "updated_at": datetime.now(timezone.utc).isoformat(), "completed_at": datetime.now(timezone.utc).isoformat()
         })
         print(f"MERGE_OK job={JOB_ID} output={output_path} bytes={output.stat().st_size}")
 except Exception as exc:
