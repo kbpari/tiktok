@@ -316,7 +316,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <input type="file" accept="video/mp4,.mp4" onChange={e=>setMergeFiles(old=>old.map((f,i)=>i===index?(e.target.files?.[0]||null):f))}/>
           <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
         </label>)}</div>
-        <p className="storagehint">Pilih seluruh klip sesuai urutan. Video diproses langsung di browser komputer Anda. Klip tidak dikirim ke Railway.</p>
+        <p className="storagehint">Pilih seluruh klip sesuai urutan. Tiap file maksimal 50 MB dan total klip maksimal 300 MB. Proses memakai memori komputer; tutup aplikasi berat saat menggabungkan. Klip diproses lokal di browser, bukan dikirim ke Railway.</p>
         <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={mergeAndSave}>{mergeBusy ? "Menggabungkan…" : `Gabungkan ${flowPrompts.length} bagian dan simpan`}</button>
       </>}
     </section>
