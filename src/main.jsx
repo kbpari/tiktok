@@ -35,7 +35,9 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
   const voiceover = voiceoverParts.join(' ');
   const storyboard = segments.map(part => `${part.time} | ${part.label}: ${part.purpose}`).join('\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
-  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`].filter(tag => tag.length > 1).join(' ');
+  const safeProductTag = name.replace(/[^a-zA-Z0-9]/g, '');
+  const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${safeProductTag}`]
+    .filter(tag => tag.length > 1).join(' ');
   return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags, partCount };
 }
 
