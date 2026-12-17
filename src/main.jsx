@@ -187,8 +187,10 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     setMergeBusy(true);
     let scriptId = null;
     let ffmpeg = null;
+    let mergeStage = 'persiapan';
     try {
       setNotice('Memuat mesin penggabungan video di browser…');
+      mergeStage = 'memuat pustaka FFmpeg';
       const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
         import('@ffmpeg/ffmpeg'),
         import('@ffmpeg/util')
@@ -199,11 +201,13 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
         setNotice('Menggabungkan video di komputer: ' + percent + '%');
       });
       const coreBase = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
+      mergeStage = 'memuat mesin FFmpeg dari CDN';
       await ffmpeg.load({
         coreURL: await toBlobURL(coreBase + '/ffmpeg-core.js', 'text/javascript'),
         wasmURL: await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm')
       });
 
+      mergeStage = 'membaca file video';
       const list = [];
       for (let i = 0; i < mergeFiles.length; i++) {
         const filename = 'clip_' + String(i + 1).padStart(4, '0') + '.mp4';
@@ -213,11 +217,13 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       }
       await ffmpeg.writeFile('concat-list.txt', new TextEncoder().encode(list.join('\n')));
       setNotice('Menggabungkan ' + mergeFiles.length + ' bagian langsung di browser…');
+      mergeStage = 'menjalankan proses penggabungan';
       const exitCode = await ffmpeg.exec([
         '-f', 'concat', '-safe', '0', '-i', 'concat-list.txt',
         '-c', 'copy', '-movflags', '+faststart', 'video-gabungan.mp4'
       ]);
       if (exitCode !== 0) throw new Error('FFmpeg gagal menggabungkan klip. Pastikan semua video MP4 berasal dari format yang kompatibel.');
+      mergeStage = 'membaca hasil gabungan';
       const outputData = await ffmpeg.readFile('video-gabungan.mp4');
       const blob = new Blob([outputData.buffer], { type: 'video/mp4' });
       if (!blob.size) throw new Error('Hasil penggabungan kosong.');
@@ -233,12 +239,14 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       const outputFile = new File([blob], 'video-gabungan.mp4', { type: 'video/mp4' });
       const outputPath = userId + '/merged/' + Date.now() + '-video-gabungan.mp4';
       setNotice('Penggabungan selesai. Menyimpan hasil ke galeri…');
+      mergeStage = 'menyimpan video ke Supabase';
       const { error: saveError } = await supabase.storage.from('tiktok-videos').upload(outputPath, outputFile, {
         contentType: 'video/mp4', cacheControl: '3600', upsert: false
       });
       if (saveError) throw saveError;
 
       const savedScript = ['NASKAH NARASI:', voiceover, '', 'STORYBOARD:', storyboard, '', 'PROMPT GOOGLE FLOW:', prompt].join('\n');
+      mergeStage = 'menyimpan data video';
       const { data: script, error: scriptError } = await supabase.from('video_scripts').insert({
         user_id: userId, account_id: accountId || null, title: product.trim(), script_text: savedScript,
         caption: caption.trim(), hashtags: hashtags.split(/\s+/).filter(x => x.startsWith('#')),
@@ -261,7 +269,8 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       await loadVideos();
     } catch (error) {
       if (scriptId) await supabase.from('video_scripts').delete().eq('id', scriptId);
-      setNotice(error.message || 'Penggabungan video gagal.');
+      const detail = error?.message || (typeof error === 'string' ? error : JSON.stringify(error));
+      setNotice('Gagal saat ' + mergeStage + ': ' + (detail && detail !== '{}' ? detail : 'Tidak ada detail error. Coba muat ulang halaman dan ulangi.'));
     } finally {
       if (ffmpeg) { try { await ffmpeg.terminate(); } catch {} }
       setMergeBusy(false);
