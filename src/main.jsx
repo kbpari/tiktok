@@ -202,10 +202,21 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
         setNotice('Menggabungkan video di komputer: ' + percent + '%');
       });
       const assetBase = new URL(import.meta.env.BASE_URL + 'ffmpeg/', window.location.origin).toString();
-      await ffmpeg.load({
-        coreURL: assetBase + 'ffmpeg-core.js',
-        wasmURL: assetBase + 'ffmpeg-core.wasm'
-      });
+      const compressedWasmResponse = await fetch(assetBase + 'ffmpeg-core.wasm.gz');
+      if (!compressedWasmResponse.ok) throw new Error('File FFmpeg WASM terkompresi tidak ditemukan di website.');
+      const compressedWasm = await compressedWasmResponse.blob();
+      if (!('DecompressionStream' in window)) throw new Error('Browser ini belum mendukung dekompresi WASM gzip. Gunakan Chrome atau Edge terbaru.');
+      const wasmStream = compressedWasm.stream().pipeThrough(new DecompressionStream('gzip'));
+      const wasmBlob = await new Response(wasmStream).blob();
+      const wasmObjectUrl = URL.createObjectURL(wasmBlob);
+      try {
+        await ffmpeg.load({
+          coreURL: assetBase + 'ffmpeg-core.js',
+          wasmURL: wasmObjectUrl
+        });
+      } finally {
+        URL.revokeObjectURL(wasmObjectUrl);
+      }
 
       mergeStage = 'membaca file video';
       const list = [];
