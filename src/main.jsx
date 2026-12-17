@@ -39,6 +39,8 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
   return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags, partCount };
 }
 
+function formatDuration(seconds) { const mins = Math.floor(seconds / 60); const secs = seconds % 60; return mins ? `${mins} menit${secs ? ` ${secs} detik` : ''}` : `${secs} detik`; }
+
 function VideoStudio({ session, accounts, notice, setNotice }) {
   const [product, setProduct] = React.useState('');
   const [audience, setAudience] = React.useState('Pengguna TikTok di Indonesia');
@@ -215,7 +217,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
         <label>Target penonton<input value={audience} onChange={e=>setAudience(e.target.value)} placeholder="Contoh: pekerja dan mahasiswa"/></label>
         <label className="wide">Manfaat utama / poin yang boleh disampaikan<textarea value={benefit} onChange={e=>setBenefit(e.target.value)} placeholder="Tuliskan manfaat nyata dan spesifikasi yang sudah dipastikan."/></label>
         <label>Gaya video<input value={style} onChange={e=>setStyle(e.target.value)}/></label>
-        <label>Durasi<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>{durations.map(d=><option key={d} value={d}>{d} detik</option>)}</select></label>
+        <label>Durasi<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>{durations.map(d=><option key={d} value={d}>{formatDuration(d)}</option>)}</select></label>
         <label className="wide">Ajakan (CTA)<input value={cta} onChange={e=>setCta(e.target.value)}/></label>
       </div>
       <div className="actions"><button onClick={generatePrompt}>Buat prompt</button><a className="textlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer">Buka Google Flow <ExternalLink size={14}/></a></div>
@@ -250,7 +252,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     <section className="panel">
       <div className="panelhead"><div><h2>3. Gabungkan Video</h2><p>Jumlah slot mengikuti jumlah prompt yang dibuat berdasarkan durasi target.</p></div><Clapperboard size={22}/></div>
       {!flowPrompts.length ? <div className="empty"><Video size={26}/><p>Buat prompt terlebih dahulu untuk menyiapkan slot video.</p></div> : <>
-        <p><b>{flowPrompts.length} bagian</b> · target {duration} detik · urutan otomatis</p>
+        <p><b>{flowPrompts.length} bagian</b> · target {formatDuration(duration)} · urutan otomatis</p>
         <div className="merge-grid">{flowPrompts.map((_, index) => <label className="merge-part" key={index}>
           <b>Bagian {index + 1}</b><small>{index * 10}–{Math.min((index + 1) * 10, duration)} detik</small>
           <input type="file" accept="video/mp4,.mp4" onChange={e=>setMergeFiles(old=>old.map((f,i)=>i===index?(e.target.files?.[0]||null):f))}/>
@@ -262,7 +264,6 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     </section>
 
     <section className="panel">
-      <div className="panelhead"><div><h2>4. Video tersimpan</h2>    <section className="panel">
       <div className="panelhead"><div><h2>4. Video tersimpan</h2><p>Video yang sudah diunggah akan muncul di sini. Tautan pratinjau berlaku sementara.</p></div><span className="stepbadge">{videos.length} VIDEO</span></div>
       {videos.length === 0 ? <div className="empty"><Video size={28}/><p>Belum ada video. Buat prompt dan unggah video pertama Anda.</p></div> :
         <div className="videogrid">{videos.map(v=><article className="videocard" key={v.id}>
