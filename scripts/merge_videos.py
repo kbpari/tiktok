@@ -19,8 +19,12 @@ def request(url, method="GET", data=None, extra=None):
         headers.update(extra)
     body = None if data is None else json.dumps(data).encode()
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=180) as response:
-        return response.read()
+    try:
+        with urllib.request.urlopen(req, timeout=180) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:1200]
+        raise RuntimeError(f"Supabase HTTP {exc.code}: {detail}") from exc
 
 def update_job(values):
     request(f"{BASE}/rest/v1/merge_video_jobs?id=eq.{JOB_ID}", "PATCH", values,
@@ -37,7 +41,8 @@ try:
     if not jobs:
         raise RuntimeError("Job tidak ditemukan di Supabase.")
     job = jobs[0]
-    if job["status"] not in ("queued", "processing"):
+    # Allow retrying a failed GitHub Actions job after its cause has been fixed.
+    if job["status"] not in ("queued", "processing", "failed"):
         raise RuntimeError(f"Status job tidak dapat diproses: {job['status']}")
     update_job({"status": "processing", "error_message": None})
 
