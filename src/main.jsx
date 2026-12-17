@@ -181,109 +181,86 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       setNotice('Setiap bagian harus MP4 dan maksimal 50 MB.'); return;
     }
     const totalInputBytes = mergeFiles.reduce((sum, file) => sum + file.size, 0);
-    if (totalInputBytes > 300 * 1024 * 1024) {
-      setNotice('Total semua klip maksimal 300 MB agar proses browser tetap stabil.'); return;
+    if (totalInputBytes > 8 * 1024 * 1024 * 1024) {
+      setNotice('Total semua klip maksimal 8 GB untuk satu pekerjaan GitHub Actions.'); return;
     }
+
     setMergeBusy(true);
-    let scriptId = null;
-    let ffmpeg = null;
-    let mergeStage = 'persiapan';
+    const userId = session.user.id;
+    const jobId = crypto.randomUUID();
+    const inputPaths = [];
     try {
-      setNotice('Memuat mesin penggabungan video di browser…');
-      mergeStage = 'memuat pustaka FFmpeg';
-      const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
-        import('@ffmpeg/ffmpeg'),
-        import('@ffmpeg/util')
-      ]);
-      mergeStage = 'memuat mesin FFmpeg lokal dari website';
-      ffmpeg = new FFmpeg();
-      ffmpeg.on('progress', ({ progress }) => {
-        const percent = Math.max(0, Math.min(100, Math.round(progress * 100)));
-        setNotice('Menggabungkan video di komputer: ' + percent + '%');
-      });
-      const assetBase = new URL(import.meta.env.BASE_URL + 'ffmpeg/', window.location.origin).toString();
-      const compressedWasmResponse = await fetch(assetBase + 'ffmpeg-core.wasm.gz');
-      if (!compressedWasmResponse.ok) throw new Error('File FFmpeg WASM terkompresi tidak ditemukan di website.');
-      const compressedWasm = await compressedWasmResponse.blob();
-      if (!('DecompressionStream' in window)) throw new Error('Browser ini belum mendukung dekompresi WASM gzip. Gunakan Chrome atau Edge terbaru.');
-      const wasmStream = compressedWasm.stream().pipeThrough(new DecompressionStream('gzip'));
-      const wasmBlob = await new Response(wasmStream).blob();
-      const wasmObjectUrl = URL.createObjectURL(wasmBlob);
-      try {
-        await ffmpeg.load({
-          coreURL: assetBase + 'ffmpeg-core.js',
-          wasmURL: wasmObjectUrl
-        });
-      } finally {
-        URL.revokeObjectURL(wasmObjectUrl);
-      }
-
-      mergeStage = 'membaca file video';
-      const list = [];
+      setNotice('Mengunggah klip ke penyimpanan sementara Supabase…');
       for (let i = 0; i < mergeFiles.length; i++) {
-        const filename = 'clip_' + String(i + 1).padStart(4, '0') + '.mp4';
-        setNotice('Membaca bagian ' + (i + 1) + ' dari ' + mergeFiles.length + '…');
-        await ffmpeg.writeFile(filename, new Uint8Array(await mergeFiles[i].arrayBuffer()));
-        list.push("file '" + filename + "'");
-      }
-      await ffmpeg.writeFile('concat-list.txt', new TextEncoder().encode(list.join('\n')));
-      setNotice('Menggabungkan ' + mergeFiles.length + ' bagian langsung di browser…');
-      mergeStage = 'menjalankan proses penggabungan';
-      const exitCode = await ffmpeg.exec([
-        '-f', 'concat', '-safe', '0', '-i', 'concat-list.txt',
-        '-c', 'copy', '-movflags', '+faststart', 'video-gabungan.mp4'
-      ]);
-      if (exitCode !== 0) throw new Error('FFmpeg gagal menggabungkan klip. Pastikan semua video MP4 berasal dari format yang kompatibel.');
-      mergeStage = 'membaca hasil gabungan';
-      const outputData = await ffmpeg.readFile('video-gabungan.mp4');
-      const blob = new Blob([outputData.buffer], { type: 'video/mp4' });
-      if (!blob.size) throw new Error('Hasil penggabungan kosong.');
-      if (blob.size > 50 * 1024 * 1024) {
-        const downloadUrl = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = downloadUrl; link.download = 'video-gabungan.mp4'; link.click();
-        URL.revokeObjectURL(downloadUrl);
-        throw new Error('Video berhasil digabung dan diunduh ke komputer, tetapi ukurannya lebih dari 50 MB sehingga belum dapat disimpan ke galeri website.');
+        const file = mergeFiles[i];
+        const path = userId + '/merge-input/' + jobId + '/clip-' + String(i + 1).padStart(4, '0') + '.mp4';
+        setNotice('Mengunggah bagian ' + (i + 1) + ' dari ' + mergeFiles.length + ' ke antrean…');
+        const { error } = await supabase.storage.from('tiktok-videos').upload(path, file, {
+          contentType: 'video/mp4', cacheControl: '3600', upsert: false
+        });
+        if (error) throw error;
+        inputPaths.push(path);
       }
 
-      const userId = session.user.id;
-      const outputFile = new File([blob], 'video-gabungan.mp4', { type: 'video/mp4' });
-      const outputPath = userId + '/merged/' + Date.now() + '-video-gabungan.mp4';
-      setNotice('Penggabungan selesai. Menyimpan hasil ke galeri…');
-      mergeStage = 'menyimpan video ke Supabase';
-      const { error: saveError } = await supabase.storage.from('tiktok-videos').upload(outputPath, outputFile, {
-        contentType: 'video/mp4', cacheControl: '3600', upsert: false
-      });
-      if (saveError) throw saveError;
-
-      const savedScript = ['NASKAH NARASI:', voiceover, '', 'STORYBOARD:', storyboard, '', 'PROMPT GOOGLE FLOW:', prompt].join('\n');
-      mergeStage = 'menyimpan data video';
-      const { data: script, error: scriptError } = await supabase.from('video_scripts').insert({
-        user_id: userId, account_id: accountId || null, title: product.trim(), script_text: savedScript,
-        caption: caption.trim(), hashtags: hashtags.split(/\s+/).filter(x => x.startsWith('#')),
-        language: 'id', status: 'ready'
+      setNotice('Mendaftarkan pekerjaan penggabungan…');
+      const { data: job, error: jobError } = await supabase.from('merge_video_jobs').insert({
+        id: jobId,
+        user_id: userId,
+        account_id: accountId || null,
+        title: product.trim() || 'Video gabungan',
+        caption: caption.trim(),
+        hashtags: hashtags.split(/\\s+/).filter(x => x.startsWith('#')),
+        prompt,
+        voiceover,
+        storyboard,
+        duration_seconds: duration,
+        input_paths: inputPaths,
+        status: 'queued'
       }).select('id').single();
-      if (scriptError) throw scriptError;
-      scriptId = script.id;
-      const { error: rowError } = await supabase.from('generated_videos').insert({
-        user_id: userId, account_id: accountId || null, script_id: scriptId, storage_path: outputPath,
-        render_status: 'ready', duration_seconds: duration, width: null, height: null, format: 'mp4'
-      });
-      if (rowError) throw rowError;
+      if (jobError) throw jobError;
 
-      const downloadUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = downloadUrl; link.download = 'video-gabungan.mp4'; link.click();
-      URL.revokeObjectURL(downloadUrl);
-      setNotice('Berhasil menggabungkan ' + mergeFiles.length + ' bagian di browser. Video diunduh dan disimpan ke galeri.');
+      setNotice('Memanggil GitHub Actions untuk menjalankan FFmpeg…');
+      const { data: dispatchData, error: dispatchError } = await supabase.functions.invoke('dispatch-video-merge', {
+        body: { job_id: job.id }
+      });
+      if (dispatchError) throw dispatchError;
+      if (!dispatchData?.ok) throw new Error(dispatchData?.error || 'GitHub Actions tidak menerima pekerjaan.');
+
+      setNotice('GitHub Actions menerima pekerjaan. Menunggu FFmpeg menggabungkan ' + mergeFiles.length + ' bagian…');
+      let completed = false;
+      for (let attempt = 0; attempt < 720; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        const { data: current, error: pollError } = await supabase.from('merge_video_jobs')
+          .select('status, output_path, error_message')
+          .eq('id', job.id).single();
+        if (pollError) throw pollError;
+        if (current.status === 'failed') throw new Error(current.error_message || 'GitHub Actions gagal menggabungkan video.');
+        if (current.status === 'succeeded' && current.output_path) {
+          const { data: signed, error: signedError } = await supabase.storage.from('tiktok-videos')
+            .createSignedUrl(current.output_path, 3600);
+          if (signedError || !signed?.signedUrl) throw signedError || new Error('Video selesai, tetapi tautan unduhan gagal dibuat.');
+          const link = document.createElement('a');
+          link.href = signed.signedUrl;
+          link.download = 'video-gabungan.mp4';
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          link.click();
+          await supabase.storage.from('tiktok-videos').remove(inputPaths);
+          completed = true;
+          break;
+        }
+        if (attempt % 6 === 5) {
+          setNotice('GitHub Actions masih memproses video… (' + Math.floor((attempt + 1) * 5 / 60) + ' menit)');
+        }
+      }
+      if (!completed) throw new Error('Waktu tunggu website habis. Pekerjaan mungkin masih berjalan; muat ulang daftar video beberapa menit lagi.');
+      setNotice('Berhasil! GitHub Actions menggabungkan ' + mergeFiles.length + ' bagian. Hasil disimpan ke galeri dan unduhan dimulai.');
       setMergeFiles(Array(flowPrompts.length).fill(null));
       await loadVideos();
     } catch (error) {
-      if (scriptId) await supabase.from('video_scripts').delete().eq('id', scriptId);
       const detail = error?.message || (typeof error === 'string' ? error : JSON.stringify(error));
-      setNotice('Gagal saat ' + mergeStage + ': ' + (detail && detail !== '{}' ? detail : 'Tidak ada detail error. Coba muat ulang halaman dan ulangi.'));
+      setNotice('Penggabungan melalui GitHub gagal: ' + (detail || 'Tidak ada detail error.'));
     } finally {
-      if (ffmpeg) { try { await ffmpeg.terminate(); } catch {} }
       setMergeBusy(false);
     }
   }
@@ -336,7 +313,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           <input type="file" accept="video/mp4,.mp4" onChange={e=>setMergeFiles(old=>old.map((f,i)=>i===index?(e.target.files?.[0]||null):f))}/>
           <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
         </label>)}</div>
-        <p className="storagehint">Pilih seluruh klip sesuai urutan. Tiap file maksimal 50 MB dan total klip maksimal 300 MB. Proses memakai memori komputer; tutup aplikasi berat saat menggabungkan. Klip diproses lokal di browser, bukan dikirim ke Railway.</p>
+        <p className="storagehint">Pilih seluruh klip sesuai urutan. Tiap file maksimal 50 MB dan total seluruh klip maksimal 8 GB. Klip diunggah sementara ke Supabase, lalu GitHub Actions menjalankan FFmpeg di server. Penggabungan tidak memakai memori komputer dan tidak dikirim ke Railway.</p>
         <button type="button" disabled={mergeBusy || mergeFiles.length!==flowPrompts.length || mergeFiles.some(f=>!f)} onClick={mergeAndSave}>{mergeBusy ? "Menggabungkan…" : `Gabungkan ${flowPrompts.length} bagian dan simpan`}</button>
       </>}
     </section>
