@@ -7,7 +7,7 @@ const CLIENT_KEY = Deno.env.get("TIKTOK_CLIENT_KEY") || "";
 const CLIENT_SECRET = Deno.env.get("TIKTOK_CLIENT_SECRET") || "";
 const REDIRECT_URI = Deno.env.get("TIKTOK_REDIRECT_URI") || "";
 const ENCRYPTION_KEY = Deno.env.get("TIKTOK_TOKEN_ENCRYPTION_KEY") || "";
-const APP_URL = Deno.env.get("APP_URL") || "https://kbduit.web.id/";
+const APP_URL = "https://kbduit.web.id/";
 
 const allowedOrigins = new Set([
   "https://kbduit.web.id",
