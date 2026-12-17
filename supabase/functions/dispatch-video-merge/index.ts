@@ -32,9 +32,18 @@ Deno.serve(async (req) => {
     if (!jobId) return json({ error: "job_id wajib diisi." }, 400);
     const admin = createClient(supabaseUrl, serviceKey);
     const { data: job, error: jobError } = await admin.from("merge_video_jobs")
-      .select("id,user_id,status").eq("id", jobId).eq("user_id", user.id).single();
+      .select("id,user_id,status,input_paths").eq("id", jobId).eq("user_id", user.id).single();
     if (jobError || !job) return json({ error: "Job tidak ditemukan atau bukan milik pengguna ini." }, 404);
     if (job.status !== "queued") return json({ error: "Job sudah pernah diproses.", status: job.status }, 409);
+    const expectedPrefix = `${user.id}/merge-input/${job.id}/`;
+    if (!Array.isArray(job.input_paths) || job.input_paths.length < 1 || job.input_paths.length > 360 ||
+        job.input_paths.some((path: string) => typeof path !== "string" || !path.startsWith(expectedPrefix) || path.includes(".."))) {
+      return json({ error: "Daftar file video tidak valid atau bukan milik pengguna ini." }, 400);
+    }
+    const { error: lockError } = await admin.from("merge_video_jobs")
+      .update({ status: "processing", updated_at: new Date().toISOString() })
+      .eq("id", jobId).eq("user_id", user.id).eq("status", "queued");
+    if (lockError) return json({ error: "Gagal mengunci pekerjaan penggabungan." }, 500);
 
     const dispatch = await fetch("https://api.github.com/repos/kbpari/tiktok/actions/workflows/merge-videos.yml/dispatches", {
       method: "POST",
