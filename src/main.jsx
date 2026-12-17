@@ -195,17 +195,34 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
         import('@ffmpeg/ffmpeg'),
         import('@ffmpeg/util')
       ]);
-      ffmpeg = new FFmpeg();
-      ffmpeg.on('progress', ({ progress }) => {
-        const percent = Math.max(0, Math.min(100, Math.round(progress * 100)));
-        setNotice('Menggabungkan video di komputer: ' + percent + '%');
-      });
-      const coreBase = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
       mergeStage = 'memuat mesin FFmpeg dari CDN';
-      await ffmpeg.load({
-        coreURL: await toBlobURL(coreBase + '/ffmpeg-core.js', 'text/javascript'),
-        wasmURL: await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm')
-      });
+      const coreBases = [
+        'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd',
+        'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'
+      ];
+      let coreLoadError = null;
+      for (const coreBase of coreBases) {
+        const candidate = new FFmpeg();
+        candidate.on('progress', ({ progress }) => {
+          const percent = Math.max(0, Math.min(100, Math.round(progress * 100)));
+          setNotice('Menggabungkan video di komputer: ' + percent + '%');
+        });
+        try {
+          const coreURL = await toBlobURL(coreBase + '/ffmpeg-core.js', 'text/javascript');
+          const wasmURL = await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm');
+          await candidate.load({ coreURL, wasmURL });
+          ffmpeg = candidate;
+          coreLoadError = null;
+          break;
+        } catch (loadError) {
+          coreLoadError = loadError;
+          try { await candidate.terminate(); } catch {}
+        }
+      }
+      if (!ffmpeg) {
+        const detail = coreLoadError?.message || String(coreLoadError || 'CDN tidak dapat diakses');
+        throw new Error('Mesin FFmpeg tidak berhasil dimuat dari dua CDN (jsDelivr dan unpkg). ' + detail);
+      }
 
       mergeStage = 'membaca file video';
       const list = [];
