@@ -1,114 +1,74 @@
 import http from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import ffmpegPath from 'ffmpeg-static';
 
 const port = Number(process.env.PORT || 3000);
-const apiToken = process.env.WORKER_API_TOKEN || '';
-const videoApiUrl = process.env.VIDEO_API_URL || '';
-const videoApiKey = process.env.VIDEO_API_KEY || '';
-const comfyUrl = process.env.COMFYUI_URL || '';
-
+const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const supabaseKey = process.env.SUPABASE_ANON_KEY || '';
+const allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://kbduit.web.id';
 const json = (res, status, body) => {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-    'access-control-allow-origin': process.env.ALLOWED_ORIGIN || 'null',
-    'access-control-allow-methods': 'GET, POST, OPTIONS',
-    'access-control-allow-headers': 'content-type, authorization',
-  });
+  res.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store',
+    'access-control-allow-origin':allowedOrigin, 'access-control-allow-methods':'GET, POST, OPTIONS',
+    'access-control-allow-headers':'content-type, authorization' });
   res.end(JSON.stringify(body));
 };
-
-const authorized = (req) => {
-  if (!apiToken) return false;
-  const supplied = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const a = Buffer.from(supplied);
-  const b = Buffer.from(apiToken);
-  return a.length === b.length && timingSafeEqual(a, b);
-};
-
-const readBody = (req) => new Promise((resolve, reject) => {
-  let raw = '';
-  req.on('data', (chunk) => {
-    raw += chunk;
-    if (raw.length > 1_000_000) {
-      reject(new Error('Request body too large'));
-      req.destroy();
-    }
+async function verifyUser(req) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token || !supabaseUrl || !supabaseKey) return false;
+  const response = await fetch(supabaseUrl + '/auth/v1/user', {
+    headers: { apikey:supabaseKey, authorization:'Bearer ' + token },
+    signal:AbortSignal.timeout(10000)
   });
-  req.on('end', () => {
-    try { resolve(raw ? JSON.parse(raw) : {}); }
-    catch { reject(new Error('Invalid JSON body')); }
-  });
-  req.on('error', reject);
-});
-
-const providerStatus = () => ({
-  cloudApi: Boolean(videoApiUrl && videoApiKey),
-  localComfyUI: Boolean(comfyUrl),
-  activeProvider: videoApiUrl && videoApiKey ? 'http-api' : comfyUrl ? 'comfyui' : 'not-configured',
-  note: 'A provider must be configured before video generation is available.',
-});
-
-async function createVideoJob(payload) {
-  if (videoApiUrl && videoApiKey) {
-    const response = await fetch(new URL('/jobs', videoApiUrl), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${videoApiKey}` },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `Video API returned ${response.status}`);
-    return { provider: 'http-api', providerJob: data };
-  }
-  if (comfyUrl) {
-    if (!payload.workflow || typeof payload.workflow !== 'object') {
-      throw new Error('ComfyUI requires a workflow object in this V1 gateway.');
-    }
-    const response = await fetch(new URL('/prompt', comfyUrl), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt: payload.workflow, client_id: randomUUID() }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.prompt_id) throw new Error(data.error || 'ComfyUI did not accept the workflow');
-    return { provider: 'comfyui', providerJob: data };
-  }
-  const error = new Error('No video provider configured. Set VIDEO_API_URL + VIDEO_API_KEY, or COMFYUI_URL.');
-  error.statusCode = 503;
-  throw error;
+  return response.ok;
 }
-
+function runFfmpeg(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, args, { stdio:['ignore','ignore','pipe'] });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr += chunk.toString(); if (stderr.length > 12000) stderr = stderr.slice(-12000); });
+    child.on('error', reject);
+    child.on('close', code => code === 0 ? resolve() : reject(new Error(stderr.slice(-2500) || 'FFmpeg processing failed')));
+  });
+}
+async function readLimited(response, maxBytes) {
+  if (!response.ok) throw new Error('Gagal mengambil video sumber (' + response.status + ').');
+  const declared = Number(response.headers.get('content-length') || 0);
+  if (declared > maxBytes) throw new Error('Ukuran video sumber melebihi 50 MB.');
+  const data = Buffer.from(await response.arrayBuffer());
+  if (data.length > maxBytes) throw new Error('Ukuran video sumber melebihi 50 MB.');
+  return data;
+}
 const server = http.createServer(async (req, res) => {
-  if (req.method === 'OPTIONS') return json(res, 204, {});
+  if (req.method === 'OPTIONS') { res.writeHead(204, {'access-control-allow-origin':allowedOrigin,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'content-type, authorization'}); return res.end(); }
   const url = new URL(req.url || '/', 'http://localhost');
-
-  if (req.method === 'GET' && url.pathname === '/health') {
-    return json(res, 200, { ok: true, service: 'tiktok-growth-manager-worker', version: '0.2.0' });
-  }
-  if (req.method === 'GET' && url.pathname === '/api/providers') {
-    return json(res, 200, providerStatus());
-  }
-  if (url.pathname.startsWith('/api/')) {
-    if (!authorized(req)) return json(res, 401, { error: 'Unauthorized' });
-  }
-  if (req.method === 'POST' && url.pathname === '/api/video/jobs') {
+  if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, {ok:true,service:'tiktok-video-upscaler',version:'1.0.0',mode:'ffmpeg-lanczos'});
+  if (req.method === 'POST' && url.pathname === '/api/video/upscale') {
     try {
-      const payload = await readBody(req);
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-        return json(res, 400, { error: 'Expected a JSON object' });
-      }
-      if (typeof payload.prompt !== 'string' || payload.prompt.trim().length < 8) {
-        return json(res, 400, { error: 'prompt must contain at least 8 characters' });
-      }
-      const result = await createVideoJob(payload);
-      return json(res, 202, { id: randomUUID(), status: 'submitted', ...result });
-    } catch (error) {
-      return json(res, error.statusCode || 502, { error: error.message || 'Video job failed' });
-    }
+      if (!(await verifyUser(req))) return json(res, 401, {error:'Sesi Supabase tidak valid. Silakan masuk ulang.'});
+      let raw = '';
+      for await (const chunk of req) { raw += chunk; if (raw.length > 12000) throw new Error('Request terlalu besar.'); }
+      const payload = JSON.parse(raw || '{}');
+      if (typeof payload.sourceUrl !== 'string' || !payload.sourceUrl.startsWith(supabaseUrl + '/storage/v1/')) return json(res, 400, {error:'URL video sumber tidak valid.'});
+      const sourceResponse = await fetch(payload.sourceUrl, {signal:AbortSignal.timeout(60000)});
+      const input = await readLimited(sourceResponse, 50 * 1024 * 1024);
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'tiktok-upscale-'));
+      const inputPath = path.join(dir, 'input.mp4');
+      const outputPath = path.join(dir, 'output.mp4');
+      try {
+        await writeFile(inputPath, input);
+        await runFfmpeg(['-y','-i',inputPath,'-map','0:v:0','-map','0:a?','-vf','scale=1080:1920:flags=lanczos,setsar=1','-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',outputPath]);
+        const output = await readFile(outputPath);
+        if (output.length > 50 * 1024 * 1024) throw new Error('Hasil video melebihi batas penyimpanan 50 MB.');
+        res.writeHead(200, {'content-type':'video/mp4','content-length':output.length,'cache-control':'no-store',
+          'access-control-allow-origin':allowedOrigin,'x-video-processing':'ffmpeg-lanczos','x-output-width':'1080','x-output-height':'1920'});
+        return res.end(output);
+      } finally { await rm(dir,{recursive:true,force:true}); }
+    } catch (error) { return json(res, 422, {error:error.message || 'Upscale gagal.'}); }
   }
-  return json(res, 404, { error: 'Not found' });
+  return json(res, 404, {error:'Not found'});
 });
-
-server.listen(port, '0.0.0.0', () => console.log(`TikTok Growth Manager worker listening on ${port}`));
+server.listen(port, '0.0.0.0', () => console.log('TikTok video upscaler listening on ' + port));
