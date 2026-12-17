@@ -33,7 +33,7 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
     `3-${Math.max(6, Math.round(duration * 0.35))} detik | PENGENALAN: perkenalkan ${name} dengan visual yang relevan.`,
     `${Math.max(6, Math.round(duration * 0.35))}-${Math.round(duration * 0.75)} detik | ISI UTAMA: jelaskan ${why}; tampilkan detail dan contoh visual.`,
     `${Math.round(duration * 0.75)}-${duration} detik | PENUTUP: rangkum pesan utama dan tampilkan CTA: "${action}".`
-  ].join('\\n');
+  ].join('\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
   const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${name.replace(/[^a-zA-Z0-9]/g, '')}`]
     .filter(tag => tag.length > 1).join(' ');
@@ -126,7 +126,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     const path = `${userId}/${Date.now()}-${safeName}`;
     const tags = hashtags.split(/\\s+/).map(tag => tag.trim()).filter(tag => tag.startsWith('#'));
     const defaultCaption = caption.trim() || `${product.trim()} — ${cta.trim() || 'Lihat detailnya sekarang'}`;
-    const savedScript = [ 'NASKAH NARASI:', voiceover, '', 'STORYBOARD:', storyboard, '', 'PROMPT GOOGLE FLOW:', prompt ].filter(Boolean).join('\\n');
+    const savedScript = [ 'NASKAH NARASI:', voiceover, '', 'STORYBOARD:', storyboard, '', 'PROMPT GOOGLE FLOW:', prompt ].filter(Boolean).join('\n');
     let scriptId = null;
     try {
       const { data: script, error: scriptError } = await supabase.from('video_scripts').insert({
