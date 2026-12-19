@@ -265,6 +265,31 @@ function TikTokAccountSetup({ session, notice, setNotice }) {
     return () => { alive=false; };
   }, [setNotice]);
   const change = (key,value) => setProfile(p=>({...p,[key]:value}));
+  function generateProfile() {
+    const profiles = {
+      'Edukasi': { name:'Info Pintar Harian', user:'infopintar.harian', bio:'Belajar hal baru setiap hari 📚 Tips, fakta, dan wawasan bermanfaat.' },
+      'Hiburan': { name:'Seru Setiap Hari', user:'serusetiaphari', bio:'Temukan hiburan dan hal seru setiap hari 😄 Follow untuk konten baru!' },
+      'Kuliner': { name:'Jelajah Rasa', user:'jelajahrasa.id', bio:'Rekomendasi makanan, kuliner lokal, dan inspirasi rasa 🍜' },
+      'Bisnis': { name:'Ide Bisnis Harian', user:'idebisnis.harian', bio:'Ide usaha, strategi, dan tips bisnis praktis untuk berkembang.' },
+      'Produk dan ulasan': { name:'Review Pilihan', user:'review.pilihan', bio:'Ulasan jujur dan rekomendasi produk. Cek detail sebelum membeli.' },
+      'Musik': { name:'Ruang Musik', user:'ruangmusik.id', bio:'Menikmati musik, cerita, dan rekomendasi lagu setiap hari 🎵' },
+      'Kecantikan': { name:'Cantik dan Percaya Diri', user:'cantikpercaya.diri', bio:'Tips perawatan dan inspirasi kecantikan untuk sehari-hari ✨' },
+      'Teknologi': { name:'Tekno Update', user:'tekno.update.id', bio:'Info teknologi, aplikasi, dan tips digital yang mudah dipahami.' },
+      'Gaya hidup': { name:'Inspirasi Harian', user:'inspirasi.harian', bio:'Ide positif, kebiasaan baik, dan inspirasi untuk keseharian.' },
+      'Lainnya': { name:'Kreasi Nusantara', user:'kreasi.nusantara', bio:'Berbagi ide, cerita, dan karya menarik dari berbagai hal.' }
+    };
+    const category = profile.category || 'Edukasi';
+    const preset = profiles[category] || profiles['Edukasi'];
+    const suffix = String(Math.floor(10 + Math.random() * 90));
+    setProfile(p => ({
+      ...p,
+      category,
+      display_name: preset.name,
+      desired_username: preset.user + suffix,
+      bio: preset.bio
+    }));
+    setNotice('Nama tampilan, username, bio, dan kategori berhasil dibuat. Silakan periksa dan ubah bila perlu.');
+  }
   async function save() {
     setSaving(true); setNotice('');
     try {
@@ -303,6 +328,7 @@ function TikTokAccountSetup({ session, notice, setNotice }) {
     <section className="panel">
       <div className="panelhead"><div><h2>Persiapan profil TikTok</h2><p>Isi data profil sekali. Sistem menyimpan draf dan menyiapkan ringkasan yang bisa disalin saat mengatur profil TikTok.</p></div><span className="stepbadge">SETUP AKUN</span></div>
       <div className="setupnotice"><b>Pendaftaran dan verifikasi dilakukan langsung di TikTok.</b><span>Jangan masukkan password, kode OTP, PIN, atau foto identitas ke website ini. Tanggal lahir diisi langsung pada formulir resmi TikTok.</span></div>
+      <div className="actions"><button type="button" className="secondary" onClick={generateProfile}><ImagePlus size={15}/> Generate profil otomatis</button><small className="fieldhint">Membuat nama, username, bio, dan kategori sebagai draf yang bisa diedit.</small></div>
       <div className="profile-preview">
         {avatarPreview ? <img src={avatarPreview} alt="Pratinjau foto profil"/> : <div className="avatar-placeholder"><ImagePlus size={28}/></div>}
         <div><b>{profile.display_name || 'Nama tampilan Anda'}</b><small>@{profile.desired_username || 'username'}</small><small>Pratinjau profil</small></div>
