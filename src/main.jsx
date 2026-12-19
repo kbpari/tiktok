@@ -267,28 +267,80 @@ function TikTokAccountSetup({ session, notice, setNotice }) {
   const change = (key,value) => setProfile(p=>({...p,[key]:value}));
   function generateProfile() {
     const profiles = {
-      'Edukasi': { name:'Info Pintar Harian', user:'infopintar.harian', bio:'Belajar hal baru setiap hari 📚 Tips, fakta, dan wawasan bermanfaat.' },
-      'Hiburan': { name:'Seru Setiap Hari', user:'serusetiaphari', bio:'Temukan hiburan dan hal seru setiap hari 😄 Follow untuk konten baru!' },
-      'Kuliner': { name:'Jelajah Rasa', user:'jelajahrasa.id', bio:'Rekomendasi makanan, kuliner lokal, dan inspirasi rasa 🍜' },
-      'Bisnis': { name:'Ide Bisnis Harian', user:'idebisnis.harian', bio:'Ide usaha, strategi, dan tips bisnis praktis untuk berkembang.' },
-      'Produk dan ulasan': { name:'Review Pilihan', user:'review.pilihan', bio:'Ulasan jujur dan rekomendasi produk. Cek detail sebelum membeli.' },
-      'Musik': { name:'Ruang Musik', user:'ruangmusik.id', bio:'Menikmati musik, cerita, dan rekomendasi lagu setiap hari 🎵' },
-      'Kecantikan': { name:'Cantik dan Percaya Diri', user:'cantikpercaya.diri', bio:'Tips perawatan dan inspirasi kecantikan untuk sehari-hari ✨' },
-      'Teknologi': { name:'Tekno Update', user:'tekno.update.id', bio:'Info teknologi, aplikasi, dan tips digital yang mudah dipahami.' },
-      'Gaya hidup': { name:'Inspirasi Harian', user:'inspirasi.harian', bio:'Ide positif, kebiasaan baik, dan inspirasi untuk keseharian.' },
-      'Lainnya': { name:'Kreasi Nusantara', user:'kreasi.nusantara', bio:'Berbagi ide, cerita, dan karya menarik dari berbagai hal.' }
+      'Edukasi': [
+        { name:'Ruang Ilmu', user:'ruangilmu', bio:'Fakta menarik, ilmu praktis, dan wawasan baru untuk menemani harimu 📚' },
+        { name:'Pintar Bareng', user:'pintarbareng', bio:'Belajar sedikit demi sedikit. Tips dan pengetahuan sederhana setiap hari.' },
+        { name:'Kelas Ringkas', user:'kelasringkas', bio:'Pengetahuan penting dikemas singkat, jelas, dan mudah dipahami.' },
+        { name:'Cerdas Daily', user:'cerdasdaily', bio:'Temukan ide, fakta, dan pelajaran baru yang berguna dalam keseharian.' }
+      ],
+      'Hiburan': [
+        { name:'Ketawa Terus', user:'ketawaterus', bio:'Video seru, cerita lucu, dan hiburan ringan buat bikin harimu cerah 😄' },
+        { name:'Pojok Santai', user:'pojoksantai', bio:'Tempat mampir untuk hiburan singkat dan momen yang menghibur.' },
+        { name:'Dunia Receh', user:'duniareceh', bio:'Kumpulan hiburan ringan dan hal unik yang bikin senyum.' },
+        { name:'Seru Banget', user:'serubanget', bio:'Temukan hal menarik dan hiburan baru. Yuk, ikut seru-seruan!' }
+      ],
+      'Kuliner': [
+        { name:'Dapur Jelajah', user:'dapurjelajah', bio:'Eksplorasi rasa, rekomendasi tempat makan, dan ide menu lezat 🍜' },
+        { name:'Lapar Terus', user:'laparterus', bio:'Inspirasi kuliner, jajanan favorit, dan makanan yang wajib dicoba.' },
+        { name:'Rasa Nusantara', user:'rasanusantara', bio:'Cerita makanan lokal dan rekomendasi rasa dari berbagai daerah.' },
+        { name:'Cicip Yuk', user:'cicipyuk', bio:'Review makanan dan temukan pilihan kuliner menarik di sekitarmu.' }
+      ],
+      'Bisnis': [
+        { name:'Rintis Usaha', user:'rintisusaha', bio:'Ide bisnis realistis, strategi sederhana, dan tips mulai usaha.' },
+        { name:'Bisnis Bertumbuh', user:'bisnisbertumbuh', bio:'Belajar mengembangkan usaha lewat insight dan langkah praktis.' },
+        { name:'Catatan Cuan', user:'catatancuan', bio:'Wawasan usaha, pemasaran, dan pengelolaan bisnis untuk pemula.' },
+        { name:'Peluang Kita', user:'peluangkita', bio:'Inspirasi peluang usaha dan cara mengelolanya dengan lebih baik.' }
+      ],
+      'Produk dan ulasan': [
+        { name:'Cek Sebelum Beli', user:'ceksebelumbeli', bio:'Ulasan fitur, kelebihan, dan hal yang perlu dicek sebelum membeli.' },
+        { name:'Pilihan Cermat', user:'pilihancermat', bio:'Temukan referensi produk dan pertimbangan belanja yang bijak.' },
+        { name:'Review Apa Aja', user:'reviewapaaja', bio:'Bahas kegunaan produk sehari-hari secara ringkas dan informatif.' },
+        { name:'Racik Rekomendasi', user:'racikrekomendasi', bio:'Ide produk menarik dan panduan memilih sesuai kebutuhan.' }
+      ],
+      'Musik': [
+        { name:'Nada Hari Ini', user:'nadahariini', bio:'Cerita musik, rekomendasi lagu, dan suasana dalam setiap nada 🎵' },
+        { name:'Ruang Nada', user:'ruangnada', bio:'Temukan inspirasi musik dan pilihan lagu untuk menemani aktivitas.' },
+        { name:'Melodi Kita', user:'melodikita', bio:'Berbagi cerita dan rekomendasi musik dari berbagai suasana.' },
+        { name:'Putar Lagu', user:'putarlagu', bio:'Teman dengar harian dengan pilihan musik dan cerita menarik.' }
+      ],
+      'Kecantikan': [
+        { name:'Rawat Diri Yuk', user:'rawatdiriyuk', bio:'Tips perawatan sederhana dan inspirasi tampil percaya diri ✨' },
+        { name:'Cantik Alami', user:'cantikalami', bio:'Rutinitas perawatan dan ide kecantikan untuk keseharian.' },
+        { name:'Beauty Notes', user:'beautynotes', bio:'Catatan seputar skincare, kecantikan, dan perawatan diri.' },
+        { name:'Glow Harian', user:'glowharian', bio:'Berbagi inspirasi merawat diri dengan cara yang nyaman.' }
+      ],
+      'Teknologi': [
+        { name:'Tekno Praktis', user:'teknopraktis', bio:'Tips aplikasi, fitur digital, dan teknologi yang mudah dipakai.' },
+        { name:'Digi Update', user:'digiupdate', bio:'Info teknologi terbaru dan panduan digital untuk aktivitas harian.' },
+        { name:'Ngulik Gadget', user:'ngulikgadget', bio:'Bahas gadget, aplikasi, dan trik teknologi secara sederhana.' },
+        { name:'Teknologi Kita', user:'teknologikita', bio:'Kenali perkembangan teknologi dan manfaatnya dalam kehidupan.' }
+      ],
+      'Gaya hidup': [
+        { name:'Hidup Lebih Baik', user:'hiduplebihbaik', bio:'Ide kebiasaan positif dan inspirasi kecil untuk hari yang lebih baik.' },
+        { name:'Langkah Harian', user:'langkahharian', bio:'Rutinitas, ide praktis, dan cerita untuk menemani keseharian.' },
+        { name:'Ruang Inspirasi', user:'ruanginspirasi', bio:'Temukan sudut pandang dan inspirasi baru dalam hidup.' },
+        { name:'Hari Berwarna', user:'hariberwarna', bio:'Berbagi hal sederhana yang membuat keseharian lebih bermakna.' }
+      ],
+      'Lainnya': [
+        { name:'Cerita Kita', user:'ceritakita', bio:'Berbagi cerita, ide unik, dan hal menarik dari sekitar kita.' },
+        { name:'Kreasi Harian', user:'kreasiharian', bio:'Kumpulan inspirasi dan karya kreatif untuk menemani harimu.' },
+        { name:'Sudut Menarik', user:'sudutmenarik', bio:'Melihat hal biasa dari sudut pandang yang berbeda.' },
+        { name:'Temukan Yuk', user:'temukanyuk', bio:'Eksplorasi topik, ide, dan informasi menarik setiap hari.' }
+      ]
     };
     const category = profile.category || 'Edukasi';
-    const preset = profiles[category] || profiles['Edukasi'];
-    const suffix = String(Math.floor(10 + Math.random() * 90));
+    const options = profiles[category] || profiles['Edukasi'];
+    const available = options.filter(item => item.name !== profile.display_name || item.bio !== profile.bio);
+    const chosen = (available.length ? available : options)[Math.floor(Math.random() * (available.length || options.length))];
+    const suffix = String(Math.floor(1000 + Math.random() * 9000));
     setProfile(p => ({
       ...p,
       category,
-      display_name: preset.name,
-      desired_username: preset.user + suffix,
-      bio: preset.bio
+      display_name: chosen.name,
+      desired_username: chosen.user + suffix,
+      bio: chosen.bio
     }));
-    setNotice('Nama tampilan, username, bio, dan kategori berhasil dibuat. Silakan periksa dan ubah bila perlu.');
+    setNotice('Profil baru berhasil dibuat. Tekan Generate lagi untuk pilihan berbeda, atau edit sebelum disimpan.');
   }
   async function save() {
     setSaving(true); setNotice('');
