@@ -2,7 +2,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Users, Lightbulb, Clapperboard, CalendarDays, TrendingUp, ShieldCheck, Settings, LogIn, Copy, Video, ExternalLink, UserPlus, ImagePlus } from 'lucide-react';
+import { LayoutDashboard, Users, Lightbulb, Clapperboard, CalendarDays, TrendingUp, ShieldCheck, Settings, LogIn, Copy, Video, ExternalLink, UserPlus, ImagePlus, Trash2 } from 'lucide-react';
 import './style.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -380,6 +380,24 @@ function App() {
     if (error) setNotice(error.message); else { setHandle(''); setNotice('Akun berhasil ditambahkan.'); load(); }
   }
 
+  async function deleteAccount(account) {
+    const label = '@' + (account.handle || 'akun ini');
+    if (!window.confirm('Hapus ' + label + ' dari dashboard? Akun TikTok asli tetap aman dan otorisasi TikTok tidak dicabut.')) return;
+    setLoading(true);
+    setNotice('Menghapus data akun dari dashboard…');
+    const { error } = await supabase.from('tiktok_accounts')
+      .delete()
+      .eq('id', account.id)
+      .eq('user_id', session.user.id);
+    if (error) {
+      setNotice('Gagal menghapus akun: ' + error.message);
+    } else {
+      setAccounts(current => current.filter(item => item.id !== account.id));
+      setNotice(label + ' berhasil dihapus dari dashboard. Akun TikTok asli dan koneksi otorisasi tidak berubah.');
+    }
+    setLoading(false);
+  }
+
   async function connectTikTok() {
     setLoading(true); setNotice('Menyiapkan koneksi resmi TikTok…');
     try {
@@ -414,6 +432,6 @@ function App() {
   const reached = accounts.filter(a=>(a.followers_count||0)>=(a.target_followers||600)).length;
   return <div className="app"><aside><div className="brand"><div className="mark">TG</div><div><b>Growth Manager</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
         <div className="actions"><button type="button" onClick={connectTikTok} disabled={loading}>{loading ? 'Memproses…' : 'Hubungkan dengan TikTok'}</button></div>
-        <p className="storagehint">Koneksi memakai TikTok Login Kit. Dashboard hanya meminta izin profil dasar; password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td>@{a.handle}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
+        <p className="storagehint">Koneksi memakai TikTok Login Kit. Dashboard hanya meminta izin profil dasar; password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td>@{a.handle}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td><td><button type="button" className="secondary" disabled={loading} onClick={()=>deleteAccount(a)}><Trash2 size={14}/> Hapus</button></td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
