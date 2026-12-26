@@ -561,6 +561,89 @@ function WorkspaceSettings({ session, setNotice }) {
   </section>;
 }
 
+function ContentSchedule({ session, accounts, setNotice }) {
+  const [items, setItems] = React.useState([]);
+  const [title, setTitle] = React.useState('');
+  const [accountId, setAccountId] = React.useState('');
+  const [plannedAt, setPlannedAt] = React.useState('');
+  const [notes, setNotes] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const load = React.useCallback(async () => {
+    const { data, error } = await supabase.from('content_schedule').select('id,title,planned_at,status,notes,account_id,tiktok_accounts(handle)').order('planned_at', { ascending:true }).limit(100);
+    if (error) setNotice('Gagal memuat jadwal: ' + error.message);
+    else setItems(data || []);
+  }, [setNotice]);
+  React.useEffect(() => { load(); }, [load]);
+  async function addSchedule(e) {
+    e.preventDefault();
+    if (!title.trim() || !plannedAt) return;
+    setBusy(true);
+    const { error } = await supabase.from('content_schedule').insert({
+      user_id:session.user.id,
+      account_id:accountId || null,
+      title:title.trim(),
+      planned_at:new Date(plannedAt).toISOString(),
+      notes:notes.trim() || null,
+      status:'scheduled'
+    });
+    if (error) setNotice('Gagal menyimpan jadwal: ' + error.message);
+    else { setTitle(''); setPlannedAt(''); setNotes(''); setAccountId(''); setNotice('Jadwal konten berhasil disimpan.'); await load(); }
+    setBusy(false);
+  }
+  async function changeStatus(item,status) {
+    const { error } = await supabase.from('content_schedule').update({status,updated_at:new Date().toISOString()}).eq('id',item.id).eq('user_id',session.user.id);
+    if (error) setNotice('Gagal mengubah status jadwal: ' + error.message);
+    else { setNotice('Status jadwal diperbarui.'); load(); }
+  }
+  async function remove(item) {
+    if (!window.confirm('Hapus jadwal "' + item.title + '"?')) return;
+    const { error } = await supabase.from('content_schedule').delete().eq('id',item.id).eq('user_id',session.user.id);
+    if (error) setNotice('Gagal menghapus jadwal: ' + error.message);
+    else { setNotice('Jadwal berhasil dihapus.'); load(); }
+  }
+  return <section className="panel">
+    <div className="panelhead"><div><h2>Jadwal konten</h2><p>Rencanakan waktu produksi dan status konten. Jadwal tidak memublikasikan video secara otomatis.</p></div><button type="button" className="secondary" onClick={load}>Muat ulang</button></div>
+    <form onSubmit={addSchedule} className="addform" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
+      <input placeholder="Judul konten *" value={title} onChange={e=>setTitle(e.target.value)} required />
+      <input type="datetime-local" value={plannedAt} onChange={e=>setPlannedAt(e.target.value)} required />
+      <select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Tanpa akun tertentu</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select>
+      <button disabled={busy}>{busy ? 'Menyimpan…' : 'Tambah jadwal'}</button>
+      <textarea placeholder="Catatan (opsional)" value={notes} onChange={e=>setNotes(e.target.value)} rows="2" style={{gridColumn:'1 / -1'}} />
+    </form>
+    <div className="panelhead" style={{marginTop:24}}><div><h2>Agenda ({items.length})</h2><p>Urut berdasarkan waktu yang direncanakan.</p></div></div>
+    {items.length===0 ? <div className="empty">Belum ada jadwal konten.</div> : <div className="tablewrap"><table><thead><tr><th>Konten</th><th>Waktu</th><th>Akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.notes || ''}</small></td><td>{new Date(item.planned_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</td><td>{item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : '—'}</td><td><select value={item.status} onChange={e=>changeStatus(item,e.target.value)}><option value="draft">Draft</option><option value="scheduled">Terjadwal</option><option value="published">Selesai</option><option value="cancelled">Dibatalkan</option></select></td><td><button type="button" className="secondary" onClick={()=>remove(item)}>Hapus</button></td></tr>)}</tbody></table></div>}
+  </section>;
+}
+
+function AccountHealth({ accounts, setNotice }) {
+  const [metrics, setMetrics] = React.useState([]);
+  const [logs, setLogs] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const load = React.useCallback(async () => {
+    const [m,l] = await Promise.all([
+      supabase.from('account_metrics').select('id,account_id,followers_count,recorded_at').order('recorded_at',{ascending:false}).limit(100),
+      supabase.from('activity_logs').select('id,account_id,event_type,message,created_at').order('created_at',{ascending:false}).limit(30)
+    ]);
+    if (m.error) setNotice('Gagal memuat pemeriksaan metrik: ' + m.error.message);
+    else setMetrics(m.data || []);
+    if (l.error) setNotice('Gagal memuat log aktivitas: ' + l.error.message);
+    else setLogs(l.data || []);
+    setLoading(false);
+  }, [setNotice]);
+  React.useEffect(() => { load(); }, [load]);
+  const latest = account => metrics.find(m=>m.account_id===account.id);
+  const latestLog = account => logs.find(l=>l.account_id===account.id);
+  return <section className="panel">
+    <div className="panelhead"><div><h2>Kesehatan akun</h2><p>Pemeriksaan status koneksi, kesegaran data statistik, dan aktivitas terakhir yang tercatat.</p></div><button type="button" className="secondary" onClick={load}>Periksa ulang</button></div>
+    {loading ? <div className="empty">Memeriksa data akun…</div> : accounts.length===0 ? <div className="empty">Belum ada akun untuk diperiksa.</div> : <div className="tablewrap"><table><thead><tr><th>Akun</th><th>Koneksi</th><th>Statistik terakhir</th><th>Aktivitas terakhir</th><th>Keterangan</th></tr></thead><tbody>{accounts.map(a=>{
+      const m=latest(a), log=latestLog(a), connected=a.connection_status==='connected', stamp=m?.recorded_at || a.last_metrics_at, age=stamp ? (Date.now()-new Date(stamp).getTime())/3600000 : null;
+      const fresh=age!==null && age<24;
+      return <tr key={a.id}><td><b>@{a.handle}</b>{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu perbarui statistik'}</small></td></tr>;
+    })}</tbody></table></div>}
+    <p className="storagehint">Pemeriksaan ini berdasarkan catatan KBDuit. Status ini bukan pemeriksaan pelanggaran atau penilaian resmi dari TikTok.</p>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = React.useState(null);
   const [email, setEmail] = React.useState('');
@@ -658,7 +741,7 @@ function App() {
   const total = accounts.length;
   const followers = accounts.reduce((n,a)=>n+(a.followers_count||0),0);
   const reached = accounts.filter(a=>(a.followers_count||0)>=(a.target_followers||600)).length;
-  return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Pengaturan' ? <WorkspaceSettings session={session} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
+  return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Pengaturan' ? <WorkspaceSettings session={session} setNotice={setNotice}/> : active==='Jadwal Konten' ? <ContentSchedule session={session} accounts={accounts} setNotice={setNotice}/> : active==='Kesehatan Akun' ? <AccountHealth accounts={accounts} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
         <div className="actions"><button type="button" onClick={connectTikTok} disabled={loading}>{loading ? 'Memproses…' : 'Hubungkan dengan TikTok'}</button></div>
         <p className="storagehint">Koneksi memakai TikTok Login Kit untuk membaca username dan nama profil setelah Anda memberi izin. Password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small className="demo-note">DATA SIMULASI • belum terhubung ke TikTok</small>}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td><td><button type="button" className="secondary" disabled={loading} onClick={()=>deleteAccount(a)}><Trash2 size={14}/> Hapus</button></td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
 }
