@@ -716,6 +716,12 @@ function App() {
 
   React.useEffect(() => { load(); }, [load]);
 
+  React.useEffect(() => {
+    const refreshAccounts = () => load();
+    window.addEventListener('kbduit-accounts-refresh', refreshAccounts);
+    return () => window.removeEventListener('kbduit-accounts-refresh', refreshAccounts);
+  }, [load]);
+
   async function signIn(e) {
     e.preventDefault(); setLoading(true); setNotice('');
     const { error } = await supabase.auth.signInWithPassword({ email, password });
