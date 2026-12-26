@@ -92,7 +92,7 @@ async function start(req: Request) {
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", CLIENT_KEY);
   authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("scope", "user.info.basic,user.info.profile,user.info.stats");
+  authorize.searchParams.set("scope", "user.info.basic,user.info.profile");
   authorize.searchParams.set("redirect_uri", REDIRECT_URI);
   authorize.searchParams.set("state", state);
   return json({ authorize_url: authorize.toString() }, 200, req);
@@ -136,7 +136,7 @@ async function callback(req: Request) {
     return redirectResult("error", "TikTok gagal memberikan token. Periksa konfigurasi aplikasi developer.");
   }
 
-  const infoResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,username,follower_count,following_count,likes_count,video_count", {
+  const infoResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,username", {
     headers: { Authorization: "Bearer " + tokenData.access_token },
   });
   const infoJson = await infoResponse.json();
@@ -181,7 +181,7 @@ async function callback(req: Request) {
       last_metrics_at: Number.isFinite(Number(profile.follower_count)) ? new Date().toISOString() : null,
       account_status: "active",
       connection_status: "connected",
-      notes: "Terhubung melalui TikTok Login Kit dengan izin user.info.basic, user.info.profile, dan user.info.stats.",
+      notes: "Terhubung melalui TikTok Login Kit dengan izin user.info.basic dan user.info.profile. Statistik menunggu persetujuan user.info.stats.",
     }).select("id").single();
     if (accountError || !account) {
       console.error("Account insert failed", accountError?.message);
