@@ -615,11 +615,13 @@ function ContentSchedule({ session, accounts, setNotice }) {
   </section>;
 }
 
-function AccountHealth({ accounts, setNotice }) {
+function AccountHealth({ session, accounts, setNotice }) {
   const [metrics, setMetrics] = React.useState([]);
   const [logs, setLogs] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
+  const [refreshing, setRefreshing] = React.useState('');
   const load = React.useCallback(async () => {
+    setLoading(true);
     const [m,l] = await Promise.all([
       supabase.from('account_metrics').select('id,account_id,followers_count,recorded_at').order('recorded_at',{ascending:false}).limit(100),
       supabase.from('activity_logs').select('id,account_id,event_type,message,created_at').order('created_at',{ascending:false}).limit(30)
@@ -631,16 +633,37 @@ function AccountHealth({ accounts, setNotice }) {
     setLoading(false);
   }, [setNotice]);
   React.useEffect(() => { load(); }, [load]);
+  async function refreshConnection(account) {
+    setRefreshing(account.id);
+    setNotice('Memperbarui koneksi TikTok @' + account.handle + '…');
+    try {
+      const { data, error } = await supabase.functions.invoke('refresh-tiktok-token', {
+        body: { account_id: account.id }
+      });
+      if (error) throw error;
+      if (!data?.ok) {
+        if (data?.reconnect_required) setNotice(data.error + ' Silakan hubungkan ulang akun ini melalui Login Kit.');
+        else setNotice(data?.error || 'Koneksi belum berhasil diperbarui.');
+        return;
+      }
+      setNotice('Berhasil memperbarui token TikTok @' + account.handle + '. Access token aktif sampai ' + new Date(data.access_expires_at).toLocaleString('id-ID') + '. Izin: ' + (data.granted_scopes || []).join(', '));
+      await load();
+    } catch (error) {
+      setNotice('Gagal memperbarui koneksi: ' + (error?.message || 'Periksa jaringan lalu coba lagi.'));
+    } finally {
+      setRefreshing('');
+    }
+  }
   const latest = account => metrics.find(m=>m.account_id===account.id);
   const latestLog = account => logs.find(l=>l.account_id===account.id);
   return <section className="panel">
-    <div className="panelhead"><div><h2>Kesehatan akun</h2><p>Pemeriksaan status koneksi, kesegaran data statistik, dan aktivitas terakhir yang tercatat.</p></div><button type="button" className="secondary" onClick={load}>Periksa ulang</button></div>
-    {loading ? <div className="empty">Memeriksa data akun…</div> : accounts.length===0 ? <div className="empty">Belum ada akun untuk diperiksa.</div> : <div className="tablewrap"><table><thead><tr><th>Akun</th><th>Koneksi</th><th>Statistik terakhir</th><th>Aktivitas terakhir</th><th>Keterangan</th></tr></thead><tbody>{accounts.map(a=>{
+    <div className="panelhead"><div><h2>Kesehatan akun</h2><p>Pemeriksaan status koneksi, kesegaran data statistik, dan aktivitas terakhir yang tercatat.</p></div><button type="button" className="secondary" onClick={load} disabled={loading}>Periksa ulang</button></div>
+    {loading ? <div className="empty">Memeriksa data akun…</div> : accounts.length===0 ? <div className="empty">Belum ada akun untuk diperiksa.</div> : <div className="tablewrap"><table><thead><tr><th>Akun</th><th>Koneksi</th><th>Statistik terakhir</th><th>Aktivitas terakhir</th><th>Keterangan / Aksi</th></tr></thead><tbody>{accounts.map(a=>{
       const m=latest(a), log=latestLog(a), connected=a.connection_status==='connected', stamp=m?.recorded_at || a.last_metrics_at, age=stamp ? (Date.now()-new Date(stamp).getTime())/3600000 : null;
       const fresh=age!==null && age<24;
-      return <tr key={a.id}><td><b>@{a.handle}</b>{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu perbarui statistik'}</small></td></tr>;
+      return <tr key={a.id}><td><b>@{a.handle}</b>{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu perbarui statistik'}</small>{connected && <button type="button" className="secondary" disabled={!!refreshing} onClick={()=>refreshConnection(a)}>{refreshing===a.id?'Memperbarui…':'Perbarui koneksi'}</button>}</td></tr>;
     })}</tbody></table></div>}
-    <p className="storagehint">Pemeriksaan ini berdasarkan catatan KBDuit. Status ini bukan pemeriksaan pelanggaran atau penilaian resmi dari TikTok.</p>
+    <p className="storagehint">Tombol Perbarui koneksi memperbarui token OAuth secara aman di server. Jika refresh token ditolak TikTok, akun perlu dihubungkan ulang. Pemeriksaan ini bukan penilaian resmi TikTok.</p>
   </section>;
 }
 
@@ -741,7 +764,7 @@ function App() {
   const total = accounts.length;
   const followers = accounts.reduce((n,a)=>n+(a.followers_count||0),0);
   const reached = accounts.filter(a=>(a.followers_count||0)>=(a.target_followers||600)).length;
-  return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Pengaturan' ? <WorkspaceSettings session={session} setNotice={setNotice}/> : active==='Jadwal Konten' ? <ContentSchedule session={session} accounts={accounts} setNotice={setNotice}/> : active==='Kesehatan Akun' ? <AccountHealth accounts={accounts} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
+  return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Pengaturan' ? <WorkspaceSettings session={session} setNotice={setNotice}/> : active==='Jadwal Konten' ? <ContentSchedule session={session} accounts={accounts} setNotice={setNotice}/> : active==='Kesehatan Akun' ? <AccountHealth session={session} accounts={accounts} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
         <div className="actions"><button type="button" onClick={connectTikTok} disabled={loading}>{loading ? 'Memproses…' : 'Hubungkan dengan TikTok'}</button></div>
         <p className="storagehint">Koneksi memakai TikTok Login Kit untuk membaca username, nama profil, dan statistik akun sesuai izin yang Anda setujui. Password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small className="demo-note">DATA SIMULASI • belum terhubung ke TikTok</small>}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td><td><button type="button" className="secondary" disabled={loading} onClick={()=>deleteAccount(a)}><Trash2 size={14}/> Hapus</button></td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
 }
