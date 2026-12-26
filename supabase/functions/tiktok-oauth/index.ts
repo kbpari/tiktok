@@ -181,7 +181,7 @@ async function callback(req: Request) {
       last_metrics_at: Number.isFinite(Number(profile.follower_count)) ? new Date().toISOString() : null,
       account_status: "active",
       connection_status: "connected",
-      notes: "Terhubung melalui TikTok Login Kit dengan izin user.info.basic dan user.info.profile.",
+      notes: "Terhubung melalui TikTok Login Kit dengan izin user.info.basic, user.info.profile, dan user.info.stats.",
     }).select("id").single();
     if (accountError || !account) {
       console.error("Account insert failed", accountError?.message);
