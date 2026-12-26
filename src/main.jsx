@@ -419,6 +419,28 @@ function TikTokAccountSetup({ session, notice, setNotice }) {
   </div>;
 }
 
+function PublicHome() {
+  return <main className="public-home">
+    <header className="public-header">
+      <a className="public-brand" href="/"><span className="mark">KD</span><span><b>KBDuit</b><small>CREATOR WORKSPACE</small></span></a>
+      <a className="public-login" href="/login">Masuk ke Dashboard <LogIn size={16}/></a>
+    </header>
+    <section className="public-hero">
+      <span className="public-eyebrow">WORKSPACE KREATOR</span>
+      <h1>Kelola konten dan pantau pertumbuhan akun dalam satu tempat.</h1>
+      <p>KBDuit membantu kreator menyiapkan ide konten, menyusun prompt video, menggabungkan klip, dan memantau akun TikTok yang telah dihubungkan.</p>
+      <a className="public-cta" href="/login">Masuk ke KBDuit <LogIn size={16}/></a>
+      <small className="public-note">KBDuit tidak memublikasikan video secara otomatis. Anda tetap mengendalikan proses publikasi.</small>
+    </section>
+    <section className="public-features">
+      <article><Lightbulb/><h2>Persiapan ide konten</h2><p>Susun topik, target penonton, manfaat, naskah, caption, dan prompt untuk membantu produksi video.</p></article>
+      <article><Clapperboard/><h2>AI Video Factory</h2><p>Siapkan prompt Google Flow, unggah klip MP4, lalu gabungkan menjadi video final.</p></article>
+      <article><TrendingUp/><h2>Pemantauan pertumbuhan</h2><p>Kelola akun yang dihubungkan dan pantau statistik yang tersedia sesuai izin TikTok yang diberikan.</p></article>
+      <article><Users/><h2>Pengelolaan akun</h2><p>Simpan daftar akun TikTok yang Anda kelola dalam dashboard pribadi.</p></article>
+    </section>
+    <footer className="public-footer"><span>© KBDuit</span><span><a href="/privacy-policy/">Kebijakan Privasi</a><a href="/terms-of-service/">Ketentuan Layanan</a></span></footer>
+  </main>;
+}
 function App() {
   const [session, setSession] = React.useState(null);
   const [email, setEmail] = React.useState('');
@@ -503,7 +525,9 @@ function App() {
   }, [load]);
 
   if (!supabase) return <main className="center"><section className="login"><h1>Konfigurasi diperlukan</h1><p>Isi VITE_SUPABASE_ANON_KEY pada environment Cloudflare Pages. Jangan pernah memasukkan service role key ke frontend.</p></section></main>;
-  if (!session) return <main className="center"><form className="login" onSubmit={signIn}><div className="mark">KD</div><p className="eyebrow">WORKSPACE</p><h1>KBDuit</h1><p>Masuk untuk mengelola akun dan pertumbuhan organik.</p><label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/><button disabled={loading}>{loading ? 'Memproses…' : 'Masuk'} <LogIn size={16}/></button>{notice && <small>{notice}</small>}<small>Admin membuat akun melalui Supabase Authentication.</small></form></main>;
+  const isLoginPath = window.location.pathname === '/login' || window.location.pathname === '/login/';
+  if (!session && !isLoginPath) return <PublicHome />;
+  if (!session && isLoginPath) return <main className="center"><form className="login" onSubmit={signIn}><a className="login-home-link" href="/">← Kembali ke halaman depan</a><div className="mark">KD</div><p className="eyebrow">WORKSPACE</p><h1>KBDuit</h1><p>Masuk untuk mengelola akun dan pertumbuhan organik.</p><label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/><button disabled={loading}>{loading ? 'Memproses…' : 'Masuk'} <LogIn size={16}/></button>{notice && <small>{notice}</small>}<small>Admin membuat akun melalui Supabase Authentication.</small></form></main>;
 
   const total = accounts.length;
   const followers = accounts.reduce((n,a)=>n+(a.followers_count||0),0);
