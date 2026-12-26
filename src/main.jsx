@@ -521,6 +521,46 @@ function GrowthMonitor({ session, accounts, setNotice }) {
   </section>;
 }
 
+function WorkspaceSettings({ session, setNotice }) {
+  const [settings, setSettings] = React.useState({ growth_target:600, timezone:'Asia/Jakarta', daily_video_target:1, automation_enabled:false, publishing_requires_approval:true });
+  const [busy, setBusy] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+  React.useEffect(() => {
+    let active = true;
+    supabase.from('automation_settings').select('*').eq('user_id', session.user.id).maybeSingle().then(({data,error}) => {
+      if (!active) return;
+      if (error) setNotice('Gagal memuat pengaturan: ' + error.message);
+      else if (data) setSettings({ growth_target:data.growth_target, timezone:data.timezone, daily_video_target:data.daily_video_target, automation_enabled:data.automation_enabled, publishing_requires_approval:data.publishing_requires_approval });
+      setBusy(false);
+    });
+    return () => { active = false; };
+  }, [session.user.id, setNotice]);
+  async function save(e) {
+    e.preventDefault(); setSaving(true);
+    const payload = { user_id:session.user.id, growth_target:Number(settings.growth_target), timezone:settings.timezone, daily_video_target:Number(settings.daily_video_target), automation_enabled:settings.automation_enabled, publishing_requires_approval:true };
+    const { data:existing, error:readError } = await supabase.from('automation_settings').select('id').eq('user_id',session.user.id).maybeSingle();
+    if (readError) { setNotice('Gagal memeriksa pengaturan: ' + readError.message); setSaving(false); return; }
+    const result = existing
+      ? await supabase.from('automation_settings').update(payload).eq('id',existing.id).eq('user_id',session.user.id)
+      : await supabase.from('automation_settings').insert(payload);
+    if (result.error) setNotice('Gagal menyimpan pengaturan: ' + result.error.message);
+    else setNotice('Pengaturan berhasil disimpan. Persetujuan sebelum publikasi tetap diwajibkan.');
+    setSaving(false);
+  }
+  if (busy) return <section className="panel"><div className="empty">Memuat pengaturan…</div></section>;
+  return <section className="panel">
+    <div className="panelhead"><div><h2>Pengaturan workspace</h2><p>Atur target pemantauan dan preferensi kerja akun ini.</p></div></div>
+    <form onSubmit={save} style={{display:'grid',gap:16,maxWidth:620}}>
+      <label>Target followers per akun<input type="number" min="1" max="10000000" value={settings.growth_target} onChange={e=>setSettings(v=>({...v,growth_target:e.target.value}))}/></label>
+      <label>Target video per hari<input type="number" min="1" max="50" value={settings.daily_video_target} onChange={e=>setSettings(v=>({...v,daily_video_target:e.target.value}))}/></label>
+      <label>Zona waktu<select value={settings.timezone} onChange={e=>setSettings(v=>({...v,timezone:e.target.value}))}><option value="Asia/Jakarta">WIB — Asia/Jakarta</option><option value="Asia/Makassar">WITA — Asia/Makassar</option><option value="Asia/Jayapura">WIT — Asia/Jayapura</option></select></label>
+      <label style={{display:'flex',alignItems:'center',gap:10}}><input type="checkbox" checked={settings.automation_enabled} onChange={e=>setSettings(v=>({...v,automation_enabled:e.target.checked}))}/> Aktifkan bantuan otomatis untuk alur kerja (tidak memublikasikan video)</label>
+      <div style={{padding:14,border:'1px solid #d8d8d8',borderRadius:10}}><b>Persetujuan publikasi wajib aktif</b><p className="storagehint">Video tidak akan dipublikasikan otomatis. Pengguna tetap meninjau dan menyetujui setiap publikasi. Pengaturan ini dikunci aktif.</p></div>
+      <button disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan pengaturan'}</button>
+    </form>
+  </section>;
+}
+
 function App() {
   const [session, setSession] = React.useState(null);
   const [email, setEmail] = React.useState('');
@@ -618,7 +658,7 @@ function App() {
   const total = accounts.length;
   const followers = accounts.reduce((n,a)=>n+(a.followers_count||0),0);
   const reached = accounts.filter(a=>(a.followers_count||0)>=(a.target_followers||600)).length;
-  return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
+  return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Pengaturan' ? <WorkspaceSettings session={session} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
         <div className="actions"><button type="button" onClick={connectTikTok} disabled={loading}>{loading ? 'Memproses…' : 'Hubungkan dengan TikTok'}</button></div>
         <p className="storagehint">Koneksi memakai TikTok Login Kit untuk membaca username dan nama profil setelah Anda memberi izin. Password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small className="demo-note">DATA SIMULASI • belum terhubung ke TikTok</small>}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td><td><button type="button" className="secondary" disabled={loading} onClick={()=>deleteAccount(a)}><Trash2 size={14}/> Hapus</button></td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
 }
