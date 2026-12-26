@@ -458,6 +458,12 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  React.useEffect(() => {
+    if (session && (window.location.pathname === '/login' || window.location.pathname === '/login/')) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [session]);
+
   const load = React.useCallback(async () => {
     if (!supabase || !session) return;
     const { data, error } = await supabase.from('tiktok_accounts').select('*').order('created_at', { ascending: false });
