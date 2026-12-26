@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method tidak didukung." }, 405, req);
 
   const authHeader = req.headers.get("Authorization") || "";
-  const jwt = authHeader.replace(/^Bearer\\s+/i, "");
+  const jwt = authHeader.replace(/^Bearer\s+/i, "");
   if (!jwt) return json({ error: "Sesi login tidak ditemukan." }, 401, req);
 
   const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
