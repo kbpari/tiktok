@@ -669,7 +669,11 @@ function AccountHealth({ session, accounts, setNotice }) {
       await load();
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('kbduit-accounts-refresh'));
     } catch (error) {
-      setNotice('Gagal sinkronisasi TikTok: ' + (error?.message || 'Periksa koneksi lalu coba lagi.'));
+      let detail = error?.message || 'Periksa koneksi lalu coba lagi.';
+      if (error?.context && typeof error.context.json === 'function') {
+        try { const payload = await error.context.json(); detail = payload?.error || payload?.message || detail; } catch {}
+      }
+      setNotice('Gagal sinkronisasi TikTok: ' + detail);
     } finally { setSyncing(''); }
   }
   const latest = account => metrics.find(m=>m.account_id===account.id);
