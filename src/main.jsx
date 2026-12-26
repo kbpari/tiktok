@@ -420,7 +420,7 @@ function TikTokAccountSetup({ session, notice, setNotice }) {
 }
 
 function PublicHome() {
-  const path = window.location.pathname.replace(/\\/$/, '') || '/';
+  const path = window.location.pathname.replace(/\/$/, '') || '/';
   const pages = {
     '/about': ['Tentang KBDuit', 'KBDuit adalah workspace berbasis web untuk membantu kreator mengatur akun, menyiapkan materi konten, dan memantau informasi akun yang tersedia. KBDuit bukan bagian dari TikTok dan tidak mengklaim sebagai layanan resmi TikTok.'],
     '/features': ['Fitur KBDuit', 'Fitur dirancang untuk membantu alur kerja kreator dari perencanaan hingga evaluasi konten. Ketersediaan data TikTok mengikuti izin yang diberikan pengguna dan akses API yang disetujui.'],
