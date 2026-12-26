@@ -620,6 +620,7 @@ function AccountHealth({ session, accounts, setNotice }) {
   const [logs, setLogs] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState('');
+  const [syncing, setSyncing] = React.useState('');
   const load = React.useCallback(async () => {
     setLoading(true);
     const [m,l] = await Promise.all([
@@ -637,9 +638,7 @@ function AccountHealth({ session, accounts, setNotice }) {
     setRefreshing(account.id);
     setNotice('Memperbarui koneksi TikTok @' + account.handle + '…');
     try {
-      const { data, error } = await supabase.functions.invoke('refresh-tiktok-token', {
-        body: { account_id: account.id }
-      });
+      const { data, error } = await supabase.functions.invoke('refresh-tiktok-token', { body: { account_id: account.id } });
       if (error) throw error;
       if (!data?.ok) {
         if (data?.reconnect_required) setNotice(data.error + ' Silakan hubungkan ulang akun ini melalui Login Kit.');
@@ -650,20 +649,39 @@ function AccountHealth({ session, accounts, setNotice }) {
       await load();
     } catch (error) {
       setNotice('Gagal memperbarui koneksi: ' + (error?.message || 'Periksa jaringan lalu coba lagi.'));
-    } finally {
-      setRefreshing('');
-    }
+    } finally { setRefreshing(''); }
+  }
+  async function syncTikTok(account) {
+    setSyncing(account.id);
+    setNotice('Mengambil data profil TikTok @' + account.handle + '…');
+    try {
+      const { data, error } = await supabase.functions.invoke('sync-tiktok-stats', { body: { account_id: account.id } });
+      if (error) throw error;
+      if (!data?.ok) {
+        setNotice(data?.error || 'Sinkronisasi TikTok belum berhasil.');
+        return;
+      }
+      if (data.stats_synced) {
+        setNotice('Berhasil sinkron: @' + (data.username || account.handle) + ' · ' + Number(data.followers_count).toLocaleString('id-ID') + ' followers · ' + Number(data.following_count || 0).toLocaleString('id-ID') + ' following · ' + Number(data.likes_count || 0).toLocaleString('id-ID') + ' likes · ' + Number(data.video_count || 0).toLocaleString('id-ID') + ' video.');
+      } else {
+        setNotice('Profil berhasil disinkronkan. Statistik belum tersedia karena izin user.info.stats belum diberikan TikTok. Izin aktif: ' + (data.granted_scopes || []).join(', '));
+      }
+      await load();
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('kbduit-accounts-refresh'));
+    } catch (error) {
+      setNotice('Gagal sinkronisasi TikTok: ' + (error?.message || 'Periksa koneksi lalu coba lagi.'));
+    } finally { setSyncing(''); }
   }
   const latest = account => metrics.find(m=>m.account_id===account.id);
   const latestLog = account => logs.find(l=>l.account_id===account.id);
   return <section className="panel">
-    <div className="panelhead"><div><h2>Kesehatan akun</h2><p>Pemeriksaan status koneksi, kesegaran data statistik, dan aktivitas terakhir yang tercatat.</p></div><button type="button" className="secondary" onClick={load} disabled={loading}>Periksa ulang</button></div>
+    <div className="panelhead"><div><h2>Kesehatan akun</h2><p>Periksa koneksi, sinkronkan profil, dan ambil statistik resmi dari TikTok sesuai izin.</p></div><button type="button" className="secondary" onClick={load} disabled={loading}>Periksa ulang</button></div>
     {loading ? <div className="empty">Memeriksa data akun…</div> : accounts.length===0 ? <div className="empty">Belum ada akun untuk diperiksa.</div> : <div className="tablewrap"><table><thead><tr><th>Akun</th><th>Koneksi</th><th>Statistik terakhir</th><th>Aktivitas terakhir</th><th>Keterangan / Aksi</th></tr></thead><tbody>{accounts.map(a=>{
       const m=latest(a), log=latestLog(a), connected=a.connection_status==='connected', stamp=m?.recorded_at || a.last_metrics_at, age=stamp ? (Date.now()-new Date(stamp).getTime())/3600000 : null;
       const fresh=age!==null && age<24;
-      return <tr key={a.id}><td><b>@{a.handle}</b>{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu perbarui statistik'}</small>{connected && <button type="button" className="secondary" disabled={!!refreshing} onClick={()=>refreshConnection(a)}>{refreshing===a.id?'Memperbarui…':'Perbarui koneksi'}</button>}</td></tr>;
+      return <tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu sinkronkan statistik'}</small>{connected && <div style={{display:'grid',gap:6,marginTop:6}}><button type="button" className="secondary" disabled={!!refreshing || !!syncing} onClick={()=>refreshConnection(a)}>{refreshing===a.id?'Memperbarui…':'Perbarui koneksi'}</button><button type="button" disabled={!!refreshing || !!syncing} onClick={()=>syncTikTok(a)}>{syncing===a.id?'Menyinkronkan…':'Sinkronkan TikTok'}</button></div>}</td></tr>;
     })}</tbody></table></div>}
-    <p className="storagehint">Tombol Perbarui koneksi memperbarui token OAuth secara aman di server. Jika refresh token ditolak TikTok, akun perlu dihubungkan ulang. Pemeriksaan ini bukan penilaian resmi TikTok.</p>
+    <p className="storagehint">Sinkronisasi membaca data langsung dari TikTok melalui server dan hanya menyimpan kolom yang diizinkan. Jumlah followers, following, likes, dan video memerlukan izin user.info.stats yang telah disetujui serta diberikan saat pengguna menghubungkan ulang akun.</p>
   </section>;
 }
 
