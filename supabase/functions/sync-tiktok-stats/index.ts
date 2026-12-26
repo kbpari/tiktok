@@ -69,6 +69,9 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const { data: accountRow, error: accountReadError } = await admin.from("tiktok_accounts")
+      .select("id,target_followers").eq("id", body.account_id).eq("user_id", authData.user.id).maybeSingle();
+    if (accountReadError || !accountRow) return json({ error: "Akun dashboard tidak ditemukan untuk pengguna ini." }, 404, req);
     const scopes: string[] = Array.isArray(tokenRow.granted_scopes) ? tokenRow.granted_scopes : [];
     const fields = ["open_id", "display_name", "avatar_url"];
     if (scopes.includes("user.info.profile")) fields.push("username", "bio_description", "profile_deep_link", "is_verified");
@@ -134,8 +137,8 @@ Deno.serve(async (req: Request) => {
         user_id: authData.user.id,
         account_id: body.account_id,
         followers_count: Number(profile.follower_count),
-        target_followers: null,
-        source: "tiktok_api",
+        target_followers: Number(accountRow.target_followers || 600),
+        source: "official_api",
         captured_at: now,
       });
       if (historyError) console.error("TikTok growth history insert failed", historyError.message);
