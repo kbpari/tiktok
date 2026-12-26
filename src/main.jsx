@@ -420,25 +420,63 @@ function TikTokAccountSetup({ session, notice, setNotice }) {
 }
 
 function PublicHome() {
+  const path = window.location.pathname.replace(/\\/$/, '') || '/';
+  const pages = {
+    '/about': ['Tentang KBDuit', 'KBDuit adalah workspace berbasis web untuk membantu kreator mengatur akun, menyiapkan materi konten, dan memantau informasi akun yang tersedia. KBDuit bukan bagian dari TikTok dan tidak mengklaim sebagai layanan resmi TikTok.'],
+    '/features': ['Fitur KBDuit', 'Fitur dirancang untuk membantu alur kerja kreator dari perencanaan hingga evaluasi konten. Ketersediaan data TikTok mengikuti izin yang diberikan pengguna dan akses API yang disetujui.'],
+    '/how-it-works': ['Cara Kerja', 'Pengguna masuk ke dashboard, menghubungkan akun melalui TikTok Login Kit, lalu menggunakan alat pengelolaan konten yang tersedia. Pengguna tetap mengendalikan setiap tindakan publikasi.'],
+    '/faq': ['Pertanyaan Umum', 'Informasi mengenai akun, koneksi TikTok, data, konten, dan keamanan penggunaan KBDuit.']
+  };
+  const page = pages[path];
   return <main className="public-home">
     <header className="public-header">
       <a className="public-brand" href="/"><span className="mark">KD</span><span><b>KBDuit</b><small>CREATOR WORKSPACE</small></span></a>
+      <nav className="public-nav"><a href="/about">Tentang</a><a href="/features">Fitur</a><a href="/how-it-works">Cara kerja</a><a href="/faq">FAQ</a></nav>
       <a className="public-login" href="/login">Masuk ke Dashboard <LogIn size={16}/></a>
     </header>
-    <section className="public-hero">
+    {page ? <section className="public-page">
+      <p className="public-eyebrow">INFORMASI LAYANAN KBDUIT</p>
+      <h1>{page[0]}</h1><p className="public-lead">{page[1]}</p>
+      {path === '/about' && <>
+        <h2>Tujuan layanan</h2><p>KBDuit menyediakan ruang kerja untuk menyimpan daftar akun yang dikelola, mengorganisasi ide, merencanakan jadwal, menyiapkan prompt video, dan melihat riwayat metrik yang tercatat.</p>
+        <h2>Hubungan dengan TikTok</h2><p>KBDuit menggunakan TikTok Login Kit agar pengguna dapat mengotorisasi koneksi akun. KBDuit merupakan layanan independen dan tidak dimiliki, disponsori, atau didukung oleh TikTok.</p>
+      </>}
+      {path === '/features' && <>
+        <h2>Pengelolaan akun</h2><p>Simpan akun yang dikelola dan hubungkan akun TikTok melalui alur otorisasi resmi. Koneksi dapat diperbarui dan profil dasar ditampilkan sesuai izin.</p>
+        <h2>Riset dan persiapan konten</h2><p>Catat ide, hook, kerangka pembahasan, caption, dan prompt produksi video. Pengguna dapat menyiapkan beberapa bagian klip dan menggabungkannya menjadi satu video.</p>
+        <h2>Jadwal dan pemantauan</h2><p>Susun agenda konten serta pantau riwayat pertumbuhan dari data yang benar-benar tersedia. Data contoh pada akun demonstrasi diberi label simulasi.</p>
+        <h2>Batasan statistik</h2><p>Informasi profil dan statistik yang berasal dari TikTok hanya dapat dibaca apabila scope terkait telah diberikan dan diizinkan. Jika izin statistik tidak tersedia, KBDuit tidak menampilkan angka statistik seolah-olah berasal dari TikTok.</p>
+      </>}
+      {path === '/how-it-works' && <>
+        <ol className="public-steps"><li><b>Buat sesi</b><span>Masuk ke dashboard KBDuit menggunakan akun yang telah disediakan atau akun pengguna.</span></li><li><b>Hubungkan akun TikTok</b><span>Pilih Hubungkan dengan TikTok, tinjau layar persetujuan TikTok, lalu setujui izin yang diminta.</span></li><li><b>Kelola konten</b><span>Simpan ide, siapkan prompt, atur jadwal, dan unggah klip untuk digabungkan.</span></li><li><b>Tinjau hasil</b><span>Periksa profil dan data yang tersedia di menu Kesehatan Akun atau Growth Monitor.</span></li></ol>
+        <p>Pengguna tidak perlu memberikan password TikTok atau kode OTP kepada KBDuit. Otorisasi berlangsung melalui halaman resmi TikTok.</p>
+      </>}
+      {path === '/faq' && <>
+        <h2>Apakah KBDuit memublikasikan video otomatis?</h2><p>Tidak. KBDuit tidak memublikasikan video secara otomatis. Pengguna tetap mengendalikan dan menyetujui publikasi di TikTok.</p>
+        <h2>Data apa yang dibaca setelah menghubungkan TikTok?</h2><p>Data yang dibaca bergantung pada izin yang disetujui. Dengan izin user.info.basic, KBDuit dapat mengidentifikasi akun dan menampilkan informasi profil dasar yang disediakan TikTok.</p>
+        <h2>Mengapa statistik belum muncul?</h2><p>Statistik seperti jumlah followers, following, likes, dan video memerlukan izin user.info.stats. Jika izin tersebut belum tersedia, statistik tidak akan diklaim sebagai data resmi TikTok.</p>
+        <h2>Apakah KBDuit meminta password TikTok?</h2><p>Tidak. Password dan kode OTP dimasukkan langsung pada situs TikTok jika diperlukan, bukan pada KBDuit.</p>
+        <h2>Bagaimana menghubungi pengelola?</h2><p>Untuk pertanyaan terkait layanan dan privasi, gunakan informasi kontak yang tercantum pada Kebijakan Privasi.</p>
+      </>}
+      <div className="public-actions"><a className="public-cta" href="/login">Masuk ke Dashboard <LogIn size={16}/></a><a className="textlink" href="/">Kembali ke halaman utama</a></div>
+    </section> : <><section className="public-hero">
       <span className="public-eyebrow">WORKSPACE KREATOR</span>
-      <h1>Kelola konten dan pantau pertumbuhan akun dalam satu tempat.</h1>
-      <p>KBDuit membantu kreator menyiapkan ide konten, menyusun prompt video, menggabungkan klip, dan memantau akun TikTok yang telah dihubungkan.</p>
+      <h1>Kelola akun dan persiapan konten dalam satu workspace.</h1>
+      <p>KBDuit membantu kreator menyimpan ide, menyiapkan prompt video, mengatur jadwal konten, menggabungkan klip, serta memantau informasi akun yang tersedia.</p>
       <a className="public-cta" href="/login">Masuk ke KBDuit <LogIn size={16}/></a>
-      <small className="public-note">KBDuit tidak memublikasikan video secara otomatis. Anda tetap mengendalikan proses publikasi.</small>
+      <small className="public-note">KBDuit tidak memublikasikan video secara otomatis. Setiap publikasi tetap dikendalikan pengguna.</small>
     </section>
-    <section className="public-features">
-      <article><Lightbulb/><h2>Persiapan ide konten</h2><p>Susun topik, target penonton, manfaat, naskah, caption, dan prompt untuk membantu produksi video.</p></article>
-      <article><Clapperboard/><h2>AI Video Factory</h2><p>Siapkan prompt Google Flow, unggah klip MP4, lalu gabungkan menjadi video final.</p></article>
-      <article><TrendingUp/><h2>Pemantauan pertumbuhan</h2><p>Kelola akun yang dihubungkan dan pantau statistik yang tersedia sesuai izin TikTok yang diberikan.</p></article>
-      <article><Users/><h2>Pengelolaan akun</h2><p>Simpan daftar akun TikTok yang Anda kelola dalam dashboard pribadi.</p></article>
+    <section className="public-section"><div className="public-section-heading"><span className="public-eyebrow">FITUR UTAMA</span><h2>Alat kerja kreator yang terorganisasi</h2><p>Setiap fitur membantu bagian berbeda dari proses produksi dan pengelolaan konten.</p></div>
+      <div className="public-features">
+        <article><Lightbulb/><h2>Riset Ide</h2><p>Simpan topik, target penonton, hook pembuka, dan kerangka konten dalam bank ide pribadi.</p><a href="/features">Pelajari fitur</a></article>
+        <article><Clapperboard/><h2>AI Video Factory</h2><p>Susun prompt video, caption, dan storyboard; unggah klip MP4 dan gabungkan menjadi video final.</p><a href="/features">Pelajari fitur</a></article>
+        <article><TrendingUp/><h2>Growth Monitor</h2><p>Lihat riwayat pertumbuhan dari data yang tercatat dan statistik resmi yang tersedia sesuai izin.</p><a href="/features">Pelajari fitur</a></article>
+        <article><Users/><h2>Account Manager</h2><p>Kelola daftar akun dalam dashboard pribadi dan hubungkan akun melalui otorisasi TikTok.</p><a href="/how-it-works">Cara kerja</a></article>
+      </div>
     </section>
-    <footer className="public-footer"><span>© KBDuit</span><span><a href="/privacy-policy/">Kebijakan Privasi</a><a href="/terms-of-service/">Ketentuan Layanan</a></span></footer>
+    <section className="public-section public-workflow"><div><span className="public-eyebrow">ALUR PENGGUNAAN</span><h2>Dari perencanaan sampai evaluasi</h2><p>Mulai dengan menghubungkan akun, siapkan ide dan materi, atur agenda, lalu tinjau data yang tersedia.</p><a className="textlink" href="/how-it-works">Lihat panduan lengkap →</a></div><ol className="public-steps"><li><b>Hubungkan akun</b><span>Otorisasi melalui TikTok Login Kit.</span></li><li><b>Siapkan konten</b><span>Kelola ide, prompt, dan klip video.</span></li><li><b>Pantau hasil</b><span>Periksa profil dan metrik yang diizinkan.</span></li></ol></section>
+    <section className="public-section public-disclosure"><h2>Transparansi dan kendali pengguna</h2><p>KBDuit hanya membaca informasi TikTok sesuai izin yang diberikan. Ketersediaan statistik tergantung pada scope yang disetujui. KBDuit tidak meminta password atau OTP TikTok dan tidak melakukan publikasi otomatis.</p><div><a href="/about">Tentang KBDuit</a><a href="/faq">Baca FAQ</a></div></section></>}
+    <footer className="public-footer"><span>© KBDuit · Creator Workspace</span><span><a href="/about">Tentang</a><a href="/features">Fitur</a><a href="/privacy-policy/">Kebijakan Privasi</a><a href="/terms-of-service/">Ketentuan Layanan</a></span></footer>
   </main>;
 }
 function IdeaResearch({ session, accounts, setNotice }) {
