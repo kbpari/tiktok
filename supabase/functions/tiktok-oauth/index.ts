@@ -92,7 +92,7 @@ async function start(req: Request) {
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", CLIENT_KEY);
   authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("scope", "user.info.basic,user.info.profile");
+  authorize.searchParams.set("scope", "user.info.basic");
   authorize.searchParams.set("redirect_uri", REDIRECT_URI);
   authorize.searchParams.set("state", state);
   return json({ authorize_url: authorize.toString() }, 200, req);
@@ -136,15 +136,15 @@ async function callback(req: Request) {
     return redirectResult("error", "TikTok gagal memberikan token. Periksa konfigurasi aplikasi developer.");
   }
 
-  const infoResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,username", {
+  const infoResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", {
     headers: { Authorization: "Bearer " + tokenData.access_token },
   });
   const infoJson = await infoResponse.json();
   const profile = infoJson?.data?.user;
-  if (!infoResponse.ok || !profile?.open_id || !profile?.username) {
+  if (!infoResponse.ok || !profile?.open_id) {
     console.error("TikTok profile request failed", infoJson?.error?.code || infoResponse.status);
     console.error("TikTok username profile request failed", infoJson?.error?.code || infoResponse.status);
-    return redirectResult("error", "Username belum tersedia. Pastikan izin user.info.profile sudah aktif di TikTok Developer, lalu hubungkan ulang.");
+    return redirectResult("error", "Data dasar profil TikTok belum berhasil dibaca.");
   }
 
   const openId = profile.open_id;
@@ -159,7 +159,7 @@ async function callback(req: Request) {
   }
 
   const displayName = profile.display_name || "TikTok Creator";
-  const handle = String(profile.username).replace(/^@/, "");
+  const handle = profile.username ? String(profile.username).replace(/^@/, "") : `tiktok_${openId.slice(0, 8)}`;
   let accountId = existing?.account_id;
   if (accountId) {
     const { error: accountError } = await admin.from("tiktok_accounts").update({
@@ -181,7 +181,7 @@ async function callback(req: Request) {
       last_metrics_at: Number.isFinite(Number(profile.follower_count)) ? new Date().toISOString() : null,
       account_status: "active",
       connection_status: "connected",
-      notes: "Terhubung melalui TikTok Login Kit dengan izin user.info.basic dan user.info.profile. Statistik menunggu persetujuan user.info.stats.",
+      notes: profile.username ? "Terhubung melalui TikTok Login Kit. Username TikTok berhasil dibaca." : "Terhubung dengan izin dasar user.info.basic. Username asli dan statistik menunggu persetujuan scope tambahan TikTok.",
     }).select("id").single();
     if (accountError || !account) {
       console.error("Account insert failed", accountError?.message);
