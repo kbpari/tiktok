@@ -92,7 +92,7 @@ async function start(req: Request) {
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", CLIENT_KEY);
   authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("scope", "user.info.basic,user.info.profile");
+  authorize.searchParams.set("scope", "user.info.basic,user.info.profile,user.info.stats");
   authorize.searchParams.set("redirect_uri", REDIRECT_URI);
   authorize.searchParams.set("state", state);
   return json({ authorize_url: authorize.toString() }, 200, req);
@@ -136,7 +136,7 @@ async function callback(req: Request) {
     return redirectResult("error", "TikTok gagal memberikan token. Periksa konfigurasi aplikasi developer.");
   }
 
-  const infoResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,username", {
+  const infoResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,username,follower_count,following_count,likes_count,video_count", {
     headers: { Authorization: "Bearer " + tokenData.access_token },
   });
   const infoJson = await infoResponse.json();
@@ -165,6 +165,7 @@ async function callback(req: Request) {
     const { error: accountError } = await admin.from("tiktok_accounts").update({
       handle,
       display_name: displayName,
+      ...(Number.isFinite(Number(profile.follower_count)) ? { followers_count: Number(profile.follower_count), last_metrics_at: new Date().toISOString() } : {}),
       account_status: "active",
       connection_status: "connected",
       updated_at: new Date().toISOString(),
@@ -175,8 +176,9 @@ async function callback(req: Request) {
       user_id: stateRow.user_id,
       handle,
       display_name: displayName,
-      followers_count: 0,
+      followers_count: Number.isFinite(Number(profile.follower_count)) ? Number(profile.follower_count) : 0,
       target_followers: 600,
+      last_metrics_at: Number.isFinite(Number(profile.follower_count)) ? new Date().toISOString() : null,
       account_status: "active",
       connection_status: "connected",
       notes: "Terhubung melalui TikTok Login Kit dengan izin user.info.basic dan user.info.profile.",
@@ -203,6 +205,35 @@ async function callback(req: Request) {
   if (saveError) {
     console.error("Encrypted token save failed", saveError.message);
     return redirectResult("error", "Token berhasil diterima tetapi gagal disimpan secara aman.");
+  }
+
+  if (Number.isFinite(Number(profile.follower_count))) {
+    const recordedAt = new Date().toISOString();
+    const followers = Number(profile.follower_count);
+    const { data: accountRow } = await admin.from("tiktok_accounts")
+      .select("target_followers")
+      .eq("id", accountId)
+      .eq("user_id", stateRow.user_id)
+      .maybeSingle();
+    const { error: metricError } = await admin.from("account_metrics").insert({
+      user_id: stateRow.user_id,
+      account_id: accountId,
+      followers_count: followers,
+      following_count: Number.isFinite(Number(profile.following_count)) ? Number(profile.following_count) : null,
+      likes_count: Number.isFinite(Number(profile.likes_count)) ? Number(profile.likes_count) : null,
+      video_count: Number.isFinite(Number(profile.video_count)) ? Number(profile.video_count) : null,
+      recorded_at: recordedAt,
+    });
+    if (metricError) console.error("TikTok metrics history insert failed", metricError.message);
+    const { error: growthError } = await admin.from("growth_history").insert({
+      user_id: stateRow.user_id,
+      account_id: accountId,
+      followers_count: followers,
+      target_followers: accountRow?.target_followers || 600,
+      source: "tiktok_api",
+      captured_at: recordedAt,
+    });
+    if (growthError) console.error("TikTok growth history insert failed", growthError.message);
   }
 
   return redirectResult("success");
