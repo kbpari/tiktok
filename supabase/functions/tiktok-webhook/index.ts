@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
     client_key: String(payload.client_key),
     event_type: payload.event,
     user_openid: typeof payload.user_openid === "string" ? payload.user_openid : null,
-    event_created_at: new Date(Number(payload.create_time) * 1000).toISOString(),
+    event_created_at: new Date(Number(payload.create_time) > 1e12 ? Number(payload.create_time) : Number(payload.create_time) * 1000).toISOString(),
     content,
     raw_payload: payload,
     request_log_id: req.headers.get("x-tt-logid"),
