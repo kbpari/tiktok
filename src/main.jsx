@@ -940,7 +940,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
     if (error || !data?.ok) {
       setNotice(data?.error || error?.message || 'Informasi izin TikTok belum dapat dimuat.');
     } else {
-      setCreatorInfo(data.creator);
+      setCreatorInfo({ ...data.creator, account_id: item.account_id });
       const max = Number(data.creator?.max_video_post_duration_sec || 0);
       const duration = Number(item.generated_videos?.duration_seconds || 0);
       setNotice(max && duration > max
@@ -954,7 +954,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
     const item = queueItems.find(row => row.id === selectedQueueId);
     if (!item?.video_id || !item?.account_id) { setNotice('Video atau akun TikTok pada antrean tidak lengkap.'); return; }
     if (mode === 'direct') {
-      if (!creatorInfo) { setNotice('Muat informasi izin akun TikTok terlebih dahulu.'); return; }
+      if (!creatorInfo || creatorInfo.account_id !== item.account_id) { setNotice('Muat ulang informasi izin untuk akun antrean yang dipilih.'); return; }
       if (!privacyLevel || !creatorInfo.privacy_level_options?.includes(privacyLevel)) { setNotice('Pilih privasi dari opsi resmi akun TikTok.'); return; }
       if (!musicConsent) { setNotice('Persetujuan penggunaan musik TikTok wajib dicentang.'); return; }
       if (commercialDisclosure && !promoteOwnBrand && !promoteThirdParty) { setNotice('Pilih apakah konten mempromosikan bisnis sendiri atau merek pihak ketiga.'); return; }
@@ -1100,7 +1100,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
             <label>Privasi posting langsung
               <select value={privacyLevel} onChange={e=>setPrivacyLevel(e.target.value)} disabled={!creatorInfo}>
                 <option value="">Pilih privasi akun…</option>
-                {(creatorInfo?.privacy_level_options || []).map(value=><option key={value} value={value}>{value==='PUBLIC_TO_EVERYONE'?'Publik (semua orang)':value==='MUTUAL_FOLLOW_FRIENDS'?'Teman saling mengikuti':value==='FOLLOWER_OF_CREATOR'?'Pengikut':value==='SELF_ONLY'?'Hanya saya':value}</option>)}
+                {(creatorInfo?.privacy_level_options || []).map(value=><option key={value} value={value} disabled={promoteThirdParty && value==='SELF_ONLY'}>{value==='PUBLIC_TO_EVERYONE'?'Publik (semua orang)':value==='MUTUAL_FOLLOW_FRIENDS'?'Teman saling mengikuti':value==='FOLLOWER_OF_CREATOR'?'Pengikut':value==='SELF_ONLY'?'Hanya saya':value}</option>)}
               </select>
             </label>
             <div className="publication-consents">
@@ -1113,7 +1113,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
               <label><input type="checkbox" checked={commercialDisclosure} onChange={e=>{setCommercialDisclosure(e.target.checked); if(!e.target.checked){setPromoteOwnBrand(false);setPromoteThirdParty(false);}}}/> Konten ini mempromosikan bisnis, produk, atau layanan</label>
               {commercialDisclosure && <>
                 <label><input type="checkbox" checked={promoteOwnBrand} onChange={e=>setPromoteOwnBrand(e.target.checked)}/> Bisnis/merek saya sendiri (label konten promosi)</label>
-                <label><input type="checkbox" checked={promoteThirdParty} disabled={privacyLevel==='SELF_ONLY'} onChange={e=>setPromoteThirdParty(e.target.checked)}/> Merek atau pihak ketiga (label kemitraan berbayar)</label>
+                <label><input type="checkbox" checked={promoteThirdParty} disabled={privacyLevel==='SELF_ONLY'} onChange={e=>{setPromoteThirdParty(e.target.checked); if(e.target.checked && privacyLevel==='SELF_ONLY') setPrivacyLevel('');}}/> Merek atau pihak ketiga (label kemitraan berbayar)</label>
                 {promoteThirdParty && <small>Konten bermerek pihak ketiga tidak dapat menggunakan privasi “Hanya saya”.</small>}
               </>}
             </div>
