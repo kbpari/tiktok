@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser(jwt);
   if (authError || !auth.user) return json(req, { error: "Sesi login tidak valid." }, 401);
 
-  let body: { account_id?: string; video_id?: string; queue_id?: string; mode?: string; caption?: string; privacy_level?: string; confirm_publish?: boolean };
+  let body: { account_id?: string; video_id?: string; queue_id?: string; mode?: string; caption?: string; privacy_level?: string; allow_comment?: boolean; allow_duet?: boolean; allow_stitch?: boolean; music_consent?: boolean; brand_content_toggle?: boolean; brand_organic_toggle?: boolean; confirm_publish?: boolean };
   try { body = await req.json(); } catch { return json(req, { error: "Data permintaan tidak valid." }, 400); }
   const { account_id, video_id, queue_id, mode, caption, privacy_level } = body;
   if (!account_id || !video_id || !["direct", "draft"].includes(mode || "") || body.confirm_publish !== true) {
@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: video, error: videoError } = await admin.from("generated_videos")
-    .select("id,user_id,account_id,script_id,storage_path,format,render_status")
+    .select("id,user_id,account_id,script_id,storage_path,format,render_status,duration_seconds")
     .eq("id", video_id).eq("user_id", auth.user.id).eq("account_id", account_id).maybeSingle();
   if (videoError || !video || video.render_status !== "ready" || !video.storage_path?.includes("/merged/")) {
     return json(req, { error: "Video final tidak ditemukan, belum siap, atau bukan milik akun ini." }, 404);
@@ -88,20 +88,42 @@ Deno.serve(async (req: Request) => {
 
   try {
     const accessToken = await decryptToken(tokenRow.access_token_enc);
-    let selectedPrivacy = privacy_level || "SELF_ONLY";
+    let selectedPrivacy = privacy_level || "";
+    let creatorData: Record<string, unknown> | null = null;
     if (mode === "direct") {
+      if (body.music_consent !== true) return json(req, { error: "Persetujuan Music Usage Confirmation wajib diberikan sebelum posting." }, 400);
+      if (typeof body.allow_comment !== "boolean" || typeof body.allow_duet !== "boolean" || typeof body.allow_stitch !== "boolean") {
+        return json(req, { error: "Pilihan komentar, Duet, dan Stitch harus ditentukan secara eksplisit." }, 400);
+      }
+      if (typeof body.brand_content_toggle !== "boolean" || typeof body.brand_organic_toggle !== "boolean") {
+        return json(req, { error: "Pengungkapan konten komersial harus ditentukan." }, 400);
+      }
+      if ((body.brand_content_toggle || body.brand_organic_toggle) && !body.brand_content_toggle && !body.brand_organic_toggle) {
+        return json(req, { error: "Pilih jenis pengungkapan konten komersial." }, 400);
+      }
+      if (body.brand_content_toggle && selectedPrivacy === "SELF_ONLY") {
+        return json(req, { error: "Konten bermerek pihak ketiga tidak dapat dipublikasikan dengan privasi Hanya saya." }, 400);
+      }
       const creatorRes = await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
         method: "POST",
         headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json; charset=UTF-8" },
-        body: "{}",
       });
       const creatorJson = await creatorRes.json();
       if (!creatorRes.ok || creatorJson?.error?.code !== "ok") {
-        return json(req, { error: creatorJson?.error?.message || "Informasi kreator TikTok gagal dibaca.", provider_code: creatorJson?.error?.code || "creator_info_failed" }, 502);
+        return json(req, { error: creatorJson?.error?.message || "Informasi kreator TikTok gagal dibaca.", provider_code: creatorJson?.error?.code || "creator_info_failed", log_id: creatorJson?.error?.log_id || null }, 502);
       }
-      const options: string[] = creatorJson?.data?.privacy_level_options || [];
-      if (!options.includes(selectedPrivacy)) selectedPrivacy = options.includes("SELF_ONLY") ? "SELF_ONLY" : (options[0] || "");
-      if (!selectedPrivacy) return json(req, { error: "TikTok tidak memberikan pilihan privasi yang valid." }, 502);
+      creatorData = creatorJson.data || {};
+      const options: string[] = Array.isArray(creatorData.privacy_level_options) ? creatorData.privacy_level_options as string[] : [];
+      if (!selectedPrivacy || !options.includes(selectedPrivacy)) {
+        return json(req, { error: "Pilih privasi yang tersedia pada akun TikTok. Pilihan tidak boleh diisi otomatis.", privacy_level_options: options }, 400);
+      }
+      const maxDuration = Number(creatorData.max_video_post_duration_sec || 0);
+      if (maxDuration > 0 && Number(video.duration_seconds || 0) > maxDuration) {
+        return json(req, { error: `Durasi video melewati batas akun TikTok (${maxDuration} detik).`, max_video_post_duration_sec: maxDuration }, 400);
+      }
+      if (body.allow_comment && creatorData.comment_disabled === true) return json(req, { error: "Komentar dinonaktifkan pada pengaturan akun TikTok." }, 400);
+      if (body.allow_duet && creatorData.duet_disabled === true) return json(req, { error: "Duet dinonaktifkan pada pengaturan akun TikTok." }, 400);
+      if (body.allow_stitch && creatorData.stitch_disabled === true) return json(req, { error: "Stitch dinonaktifkan pada pengaturan akun TikTok." }, 400);
     }
 
     const { data: file, error: fileError } = await admin.storage.from("tiktok-videos").download(video.storage_path);
@@ -117,7 +139,13 @@ Deno.serve(async (req: Request) => {
       : "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/";
     const sourceInfo = { source: "FILE_UPLOAD", video_size: size, chunk_size: chunkSize, total_chunk_count: totalChunkCount };
     const postInfo = mode === "direct" ? {
-      title, privacy_level: selectedPrivacy, disable_duet: false, disable_stitch: false, disable_comment: false,
+      title,
+      privacy_level: selectedPrivacy,
+      disable_duet: !body.allow_duet,
+      disable_stitch: !body.allow_stitch,
+      disable_comment: !body.allow_comment,
+      brand_content_toggle: body.brand_content_toggle === true,
+      brand_organic_toggle: body.brand_organic_toggle === true,
     } : undefined;
     const initBody = mode === "direct" ? { post_info: postInfo, source_info: sourceInfo } : { source_info: sourceInfo };
     const initRes = await fetch(endpoint, {
