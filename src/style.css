@@ -109,3 +109,24 @@
 .review-status{padding:11px 12px;border-radius:8px;background:#302519;border:1px solid #76502b;color:#f3c58c;font-size:11px;line-height:1.5}
 .review-status.is-ready{background:#183027;border-color:#286548;color:#76d9a0}
 @media(max-width:700px){.review-layout{grid-template-columns:1fr}.review-preview{max-width:280px}}
+
+
+/* Final video scheduling workspace */
+.schedule-studio{gap:18px}
+.schedule-warning{display:grid;gap:5px;padding:13px 15px;margin:16px 0;border:1px solid #76502b;background:#302519;border-radius:10px;color:#f3c58c;font-size:12px;line-height:1.55}
+.schedule-warning span{color:#d6c1a8}
+.schedule-video-form{display:grid;gap:16px}
+.schedule-video-form>label,.schedule-fields label{display:grid;gap:8px;color:#c5c6cf;font-size:12px}
+.schedule-video-form select,.schedule-video-form input,.schedule-plan-form input,.schedule-plan-form select{width:100%;background:#101116;border:1px solid #343640;color:#f3f4f6;border-radius:8px;padding:11px 12px;font:inherit;font-size:13px;min-width:0}
+.schedule-video-preview{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;align-items:center;padding:12px;background:#121318;border:1px solid #30313a;border-radius:10px}
+.schedule-video-preview video{display:block;width:100%;max-height:220px;aspect-ratio:9/16;object-fit:contain;background:#08090b;border-radius:7px}
+.schedule-video-preview>div{display:grid;gap:7px;min-width:0}
+.schedule-video-preview b{font-size:13px}
+.schedule-video-preview small{font-size:10px;color:#999ba7;line-height:1.5;overflow-wrap:anywhere}
+.schedule-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.schedule-video-form>button,.schedule-plan-form>button{justify-self:start;min-height:40px;background:#ff3158;color:#fff;border:0;border-radius:8px;padding:0 16px;font-weight:700;font-size:12px;cursor:pointer}
+.schedule-video-form>button:disabled,.schedule-plan-form>button:disabled{opacity:.5;cursor:not-allowed}
+.schedule-plan-form{align-items:end}
+.queue-state{display:inline-flex;padding:5px 8px;border-radius:20px;background:#302519;color:#f3c58c;font-size:10px}
+.schedule-studio .tablewrap td small{display:block;margin-top:5px;color:#9294a1;font-size:10px;line-height:1.5}
+@media(max-width:640px){.schedule-fields{grid-template-columns:1fr}.schedule-video-preview{grid-template-columns:100px minmax(0,1fr)}.schedule-video-preview video{max-height:170px}.schedule-video-form>button,.schedule-plan-form>button{width:100%}}
