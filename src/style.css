@@ -130,3 +130,22 @@
 .queue-state{display:inline-flex;padding:5px 8px;border-radius:20px;background:#302519;color:#f3c58c;font-size:10px}
 .schedule-studio .tablewrap td small{display:block;margin-top:5px;color:#9294a1;font-size:10px;line-height:1.5}
 @media(max-width:640px){.schedule-fields{grid-template-columns:1fr}.schedule-video-preview{grid-template-columns:100px minmax(0,1fr)}.schedule-video-preview video{max-height:170px}.schedule-video-form>button,.schedule-plan-form>button{width:100%}}
+
+
+/* Manual TikTok publication preparation */
+.publication-panel{display:grid;gap:16px}
+.publication-select,.publication-fields label{display:grid;gap:8px;color:#c5c6cf;font-size:12px}
+.publication-select select,.publication-fields textarea{width:100%;background:#101116;border:1px solid #343640;color:#f3f4f6;border-radius:8px;padding:11px 12px;font:inherit;font-size:13px;min-width:0}
+.publication-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.publication-fields textarea{resize:vertical;line-height:1.6}
+.publication-preview{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;padding:12px;background:#121318;border:1px solid #30313a;border-radius:10px}
+.publication-preview video{display:block;width:100%;max-height:210px;aspect-ratio:9/16;object-fit:contain;background:#08090b;border-radius:7px}
+.publication-preview>div{display:grid;gap:7px;min-width:0}
+.publication-preview b{font-size:13px}
+.publication-preview small{font-size:10px;color:#999ba7;line-height:1.5;overflow-wrap:anywhere}
+.publication-actions{display:flex;gap:10px;flex-wrap:wrap}
+.publication-actions button{min-height:40px;background:#ff3158;color:#fff;border:0;border-radius:8px;padding:0 14px;font-weight:700;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.publication-actions button.secondary{background:#292a32;color:#e6e6eb;border:1px solid #3b3c46}
+.publication-actions button.published-button{background:#1d6947}
+.publication-actions button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:640px){.publication-fields{grid-template-columns:1fr}.publication-preview{grid-template-columns:95px minmax(0,1fr)}.publication-actions{display:grid}.publication-actions button{justify-content:center}}
