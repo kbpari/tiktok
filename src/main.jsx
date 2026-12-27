@@ -88,6 +88,24 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [videos, setVideos] = React.useState([]);
   const [mergeFiles, setMergeFiles] = React.useState([]);
   const [mergeBusy, setMergeBusy] = React.useState(false);
+  const [reviewCaption, setReviewCaption] = React.useState('');
+  const [reviewHashtags, setReviewHashtags] = React.useState('');
+  const [reviewChecks, setReviewChecks] = React.useState({ watched: false, audio: false, facts: false, caption: false });
+  const [reviewSaving, setReviewSaving] = React.useState(false);
+  const mergedVideos = videos.filter(v => v.storage_path?.includes('/merged/'));
+  const selectedReviewVideo = mergedVideos.find(v => v.id === selectedReviewVideoId) || mergedVideos[0] || null;
+  const [selectedReviewVideoId, setSelectedReviewVideoId] = React.useState('');
+  React.useEffect(() => {
+    if (mergedVideos.length && !mergedVideos.some(v => v.id === selectedReviewVideoId)) {
+      setSelectedReviewVideoId(mergedVideos[0].id);
+    }
+  }, [videos]);
+  React.useEffect(() => {
+    if (!selectedReviewVideo) return;
+    setReviewCaption(selectedReviewVideo.video_scripts?.caption || '');
+    setReviewHashtags((selectedReviewVideo.video_scripts?.hashtags || []).join(' '));
+    setReviewChecks({ watched: false, audio: false, facts: false, caption: false });
+  }, [selectedReviewVideo?.id]);
 
   const loadVideos = React.useCallback(async () => {
     const { data, error } = await supabase.from('generated_videos')
@@ -304,6 +322,48 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
           {v.signedUrl ? <video src={v.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
           <div className="videoinfo"><b>{v.video_scripts?.title || 'Video gabungan'}</b><small>HASIL GABUNGAN · {new Date(v.created_at).toLocaleString('id-ID')} · {v.duration_seconds || '-'} detik</small><small>{v.video_scripts?.caption || 'Belum ada caption'}</small><span className="readytag">Hasil final · belum dipublikasikan</span></div>
         </article>)}</div>}
+    </section>
+
+    <section className="panel review-panel">
+      <div className="panelhead"><div><h2>4. Pemeriksaan sebelum publikasi</h2><p>Tonton video final, periksa isi, lalu simpan caption dan hashtag.</p></div><ShieldCheck size={22}/></div>
+      {!selectedReviewVideo ? <div className="empty"><Video size={26}/><p>Belum ada video final untuk diperiksa.</p></div> : <>
+        <label className="review-select">Pilih video
+          <select value={selectedReviewVideo.id} onChange={e => setSelectedReviewVideoId(e.target.value)}>
+            {mergedVideos.map(v => <option key={v.id} value={v.id}>{v.video_scripts?.title || 'Video gabungan'} · {new Date(v.created_at).toLocaleDateString('id-ID')}</option>)}
+          </select>
+        </label>
+        <div className="review-layout">
+          <div className="review-preview">
+            {selectedReviewVideo.signedUrl ? <video src={selectedReviewVideo.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={28}/></div>}
+            <small>{selectedReviewVideo.duration_seconds || '-'} detik · MP4 · belum dipublikasikan</small>
+          </div>
+          <div className="review-details">
+            <label>Caption TikTok<textarea value={reviewCaption} onChange={e => setReviewCaption(e.target.value)} placeholder="Tulis caption video..."/></label>
+            <label>Hashtag<input value={reviewHashtags} onChange={e => setReviewHashtags(e.target.value)} placeholder="#InfoMenarik #Edukasi"/></label>
+            <button type="button" className="secondary" disabled={reviewSaving || !selectedReviewVideo.script_id} onClick={async () => {
+              setReviewSaving(true);
+              const tags = reviewHashtags.split(/\\s+/).filter(tag => tag.startsWith('#'));
+              const { error } = await supabase.from('video_scripts').update({ caption: reviewCaption.trim(), hashtags: tags }).eq('id', selectedReviewVideo.script_id);
+              if (error) setNotice('Gagal menyimpan caption dan hashtag: ' + error.message);
+              else {
+                setVideos(old => old.map(v => v.id === selectedReviewVideo.id ? { ...v, video_scripts: { ...(v.video_scripts || {}), caption: reviewCaption.trim(), hashtags: tags } } : v));
+                setNotice('Caption dan hashtag berhasil disimpan ke data video.');
+              }
+              setReviewSaving(false);
+            }}>{reviewSaving ? 'Menyimpan…' : 'Simpan caption & hashtag'}</button>
+          </div>
+        </div>
+        <div className="review-checklist">
+          <b>Checklist kelayakan video</b>
+          <label><input type="checkbox" checked={reviewChecks.watched} onChange={e => setReviewChecks(s => ({ ...s, watched: e.target.checked }))}/> Saya sudah menonton video dari awal sampai akhir.</label>
+          <label><input type="checkbox" checked={reviewChecks.audio} onChange={e => setReviewChecks(s => ({ ...s, audio: e.target.checked }))}/> Suara, musik, dan narasi terdengar jelas.</label>
+          <label><input type="checkbox" checked={reviewChecks.facts} onChange={e => setReviewChecks(s => ({ ...s, facts: e.target.checked }))}/> Fakta, klaim, dan informasi sudah saya periksa.</label>
+          <label><input type="checkbox" checked={reviewChecks.caption} onChange={e => setReviewChecks(s => ({ ...s, caption: e.target.checked }))}/> Caption dan hashtag sudah sesuai isi video.</label>
+          <div className={Object.values(reviewChecks).every(Boolean) ? 'review-status is-ready' : 'review-status'}>
+            {Object.values(reviewChecks).every(Boolean) ? 'Pemeriksaan selesai di sesi ini. Video siap masuk tahap penjadwalan.' : 'Centang semua pemeriksaan setelah benar-benar memeriksa video.'}
+          </div>
+        </div>
+      </>}
     </section>
   </div>;
 }
