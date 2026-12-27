@@ -776,51 +776,177 @@ function ContentSchedule({ session, accounts, setNotice }) {
   const [plannedAt, setPlannedAt] = React.useState('');
   const [notes, setNotes] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [readyVideos, setReadyVideos] = React.useState([]);
+  const [queueItems, setQueueItems] = React.useState([]);
+  const [selectedVideoId, setSelectedVideoId] = React.useState('');
+  const [queueAccountId, setQueueAccountId] = React.useState('');
+  const [publishAt, setPublishAt] = React.useState('');
+  const [queueBusy, setQueueBusy] = React.useState(false);
+  const [cancelBusy, setCancelBusy] = React.useState('');
+
   const load = React.useCallback(async () => {
-    const { data, error } = await supabase.from('content_schedule').select('id,title,planned_at,status,notes,account_id,tiktok_accounts(handle)').order('planned_at', { ascending:true }).limit(100);
-    if (error) setNotice('Gagal memuat jadwal: ' + error.message);
+    const { data, error } = await supabase.from('content_schedule')
+      .select('id,title,planned_at,status,notes,account_id,tiktok_accounts(handle)')
+      .order('planned_at', { ascending:true }).limit(100);
+    if (error) setNotice('Gagal memuat agenda konten: ' + error.message);
     else setItems(data || []);
   }, [setNotice]);
-  React.useEffect(() => { load(); }, [load]);
+
+  const loadPublishing = React.useCallback(async () => {
+    const [videoResult, queueResult] = await Promise.all([
+      supabase.from('generated_videos')
+        .select('id,account_id,script_id,storage_path,duration_seconds,created_at,video_scripts(title,caption,hashtags)')
+        .eq('render_status','ready').like('storage_path','%/merged/%')
+        .order('created_at',{ascending:false}).limit(50),
+      supabase.from('publishing_queue')
+        .select('id,video_id,account_id,scheduled_at,publish_mode,approval_status,queue_status,created_at,generated_videos(video_scripts(title)),tiktok_accounts(handle)')
+        .order('scheduled_at',{ascending:true}).limit(100)
+    ]);
+    if (videoResult.error) setNotice('Gagal memuat video final: ' + videoResult.error.message);
+    else {
+      const withUrls = await Promise.all((videoResult.data || []).map(async video => {
+        const { data: signed } = await supabase.storage.from('tiktok-videos').createSignedUrl(video.storage_path,3600);
+        return { ...video, signedUrl:signed?.signedUrl || '' };
+      }));
+      setReadyVideos(withUrls);
+      if (withUrls.length && !withUrls.some(video => video.id === selectedVideoId)) {
+        setSelectedVideoId(withUrls[0].id);
+        setQueueAccountId(withUrls[0].account_id || accounts[0]?.id || '');
+      }
+    }
+    if (queueResult.error) setNotice('Gagal memuat antrean publikasi: ' + queueResult.error.message);
+    else setQueueItems(queueResult.data || []);
+  }, [accounts, selectedVideoId, setNotice]);
+
+  React.useEffect(() => { load(); loadPublishing(); }, [load, loadPublishing]);
+
   async function addSchedule(e) {
     e.preventDefault();
     if (!title.trim() || !plannedAt) return;
     setBusy(true);
     const { error } = await supabase.from('content_schedule').insert({
-      user_id:session.user.id,
-      account_id:accountId || null,
-      title:title.trim(),
-      planned_at:new Date(plannedAt).toISOString(),
-      notes:notes.trim() || null,
-      status:'scheduled'
+      user_id:session.user.id, account_id:accountId || null, title:title.trim(),
+      planned_at:new Date(plannedAt).toISOString(), notes:notes.trim() || null, status:'scheduled'
     });
-    if (error) setNotice('Gagal menyimpan jadwal: ' + error.message);
-    else { setTitle(''); setPlannedAt(''); setNotes(''); setAccountId(''); setNotice('Jadwal konten berhasil disimpan.'); await load(); }
+    if (error) setNotice('Gagal menyimpan agenda: ' + error.message);
+    else { setTitle(''); setPlannedAt(''); setNotes(''); setAccountId(''); setNotice('Agenda konten berhasil disimpan.'); await load(); }
     setBusy(false);
   }
+
   async function changeStatus(item,status) {
     const { error } = await supabase.from('content_schedule').update({status,updated_at:new Date().toISOString()}).eq('id',item.id).eq('user_id',session.user.id);
-    if (error) setNotice('Gagal mengubah status jadwal: ' + error.message);
-    else { setNotice('Status jadwal diperbarui.'); load(); }
+    if (error) setNotice('Gagal mengubah status agenda: ' + error.message);
+    else { setNotice('Status agenda diperbarui.'); load(); }
   }
+
   async function remove(item) {
-    if (!window.confirm('Hapus jadwal "' + item.title + '"?')) return;
+    if (!window.confirm('Hapus agenda "' + item.title + '"?')) return;
     const { error } = await supabase.from('content_schedule').delete().eq('id',item.id).eq('user_id',session.user.id);
-    if (error) setNotice('Gagal menghapus jadwal: ' + error.message);
-    else { setNotice('Jadwal berhasil dihapus.'); load(); }
+    if (error) setNotice('Gagal menghapus agenda: ' + error.message);
+    else { setNotice('Agenda berhasil dihapus.'); load(); }
   }
-  return <section className="panel">
-    <div className="panelhead"><div><h2>Jadwal konten</h2><p>Rencanakan waktu produksi dan status konten. Jadwal tidak memublikasikan video secara otomatis.</p></div><button type="button" className="secondary" onClick={load}>Muat ulang</button></div>
-    <form onSubmit={addSchedule} className="addform" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
-      <input placeholder="Judul konten *" value={title} onChange={e=>setTitle(e.target.value)} required />
-      <input type="datetime-local" value={plannedAt} onChange={e=>setPlannedAt(e.target.value)} required />
-      <select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Tanpa akun tertentu</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select>
-      <button disabled={busy}>{busy ? 'Menyimpan…' : 'Tambah jadwal'}</button>
-      <textarea placeholder="Catatan (opsional)" value={notes} onChange={e=>setNotes(e.target.value)} rows="2" style={{gridColumn:'1 / -1'}} />
-    </form>
-    <div className="panelhead" style={{marginTop:24}}><div><h2>Agenda ({items.length})</h2><p>Urut berdasarkan waktu yang direncanakan.</p></div></div>
-    {items.length===0 ? <div className="empty">Belum ada jadwal konten.</div> : <div className="tablewrap"><table><thead><tr><th>Konten</th><th>Waktu</th><th>Akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.notes || ''}</small></td><td>{new Date(item.planned_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</td><td>{item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : '—'}</td><td><select value={item.status} onChange={e=>changeStatus(item,e.target.value)}><option value="draft">Draft</option><option value="scheduled">Terjadwal</option><option value="published">Selesai</option><option value="cancelled">Dibatalkan</option></select></td><td><button type="button" className="secondary" onClick={()=>remove(item)}>Hapus</button></td></tr>)}</tbody></table></div>}
-  </section>;
+
+  function selectVideo(id) {
+    setSelectedVideoId(id);
+    const video = readyVideos.find(item => item.id === id);
+    if (video?.account_id) setQueueAccountId(video.account_id);
+    else if (!queueAccountId && accounts[0]) setQueueAccountId(accounts[0].id);
+  }
+
+  async function scheduleVideo(e) {
+    e.preventDefault();
+    if (!selectedVideoId || !queueAccountId || !publishAt) {
+      setNotice('Pilih video final, akun TikTok, serta tanggal dan jam terlebih dahulu.');
+      return;
+    }
+    const scheduledDate = new Date(publishAt);
+    if (Number.isNaN(scheduledDate.getTime()) || scheduledDate.getTime() <= Date.now()) {
+      setNotice('Pilih waktu penjadwalan yang masih akan datang.');
+      return;
+    }
+    setQueueBusy(true);
+    const { error } = await supabase.from('publishing_queue').insert({
+      user_id:session.user.id, account_id:queueAccountId, video_id:selectedVideoId,
+      scheduled_at:scheduledDate.toISOString(), publish_mode:'draft',
+      approval_status:'pending', queue_status:'queued'
+    });
+    if (error) setNotice('Gagal menyimpan jadwal video: ' + error.message);
+    else {
+      setPublishAt('');
+      setNotice('Jadwal video berhasil disimpan. Ini pengingat/antrean persiapan; KBDuit belum menerbitkan video otomatis ke TikTok.');
+      await loadPublishing();
+    }
+    setQueueBusy(false);
+  }
+
+  async function cancelVideo(item) {
+    if (!window.confirm('Batalkan jadwal video ini? Video tetap tersimpan di galeri.')) return;
+    setCancelBusy(item.id);
+    const { error } = await supabase.from('publishing_queue')
+      .update({queue_status:'cancelled',updated_at:new Date().toISOString()})
+      .eq('id',item.id).eq('user_id',session.user.id);
+    if (error) setNotice('Gagal membatalkan jadwal: ' + error.message);
+    else { setNotice('Jadwal video dibatalkan. Video tetap aman di galeri.'); await loadPublishing(); }
+    setCancelBusy('');
+  }
+
+  const selectedVideo = readyVideos.find(video => video.id === selectedVideoId) || null;
+  const activeQueue = queueItems.filter(item => item.queue_status !== 'cancelled');
+  return <div className="studio schedule-studio">
+    <section className="panel">
+      <div className="panelhead"><div><h2>Jadwalkan video final</h2><p>Pilih video yang sudah selesai diperiksa, akun tujuan, serta waktu rencana publikasi.</p></div><CalendarDays size={22}/></div>
+      <div className="schedule-warning"><b>Penjadwalan belum berarti publikasi otomatis.</b><span>KBDuit menyimpan antrean dan waktu rencana. Kamu tetap menerbitkan video secara manual di TikTok sampai fitur publikasi resmi tersedia dan diaktifkan.</span></div>
+      {readyVideos.length === 0 ? <div className="empty"><Video size={26}/><p>Belum ada video gabungan final. Selesaikan video di AI Video Factory terlebih dahulu.</p></div> : <>
+        <form className="schedule-video-form" onSubmit={scheduleVideo}>
+          <label>Video final
+            <select value={selectedVideoId} onChange={e=>selectVideo(e.target.value)} required>
+              {readyVideos.map(video=><option key={video.id} value={video.id}>{video.video_scripts?.title || 'Video gabungan'} · {Number(video.duration_seconds || 0)} detik</option>)}
+            </select>
+          </label>
+          {selectedVideo && <div className="schedule-video-preview">
+            {selectedVideo.signedUrl ? <video src={selectedVideo.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={26}/></div>}
+            <div><b>{selectedVideo.video_scripts?.title || 'Video gabungan'}</b><small>{Number(selectedVideo.duration_seconds || 0)} detik · MP4 · {new Date(selectedVideo.created_at).toLocaleDateString('id-ID')}</small><small>{selectedVideo.video_scripts?.caption || 'Caption belum diisi'}</small></div>
+          </div>}
+          <div className="schedule-fields">
+            <label>Akun TikTok
+              <select value={queueAccountId} onChange={e=>setQueueAccountId(e.target.value)} required>
+                <option value="">Pilih akun…</option>
+                {accounts.map(account=><option key={account.id} value={account.id}>@{account.handle}{account.display_name ? ' · '+account.display_name : ''}</option>)}
+              </select>
+            </label>
+            <label>Tanggal dan jam rencana
+              <input type="datetime-local" value={publishAt} min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} onChange={e=>setPublishAt(e.target.value)} required/>
+            </label>
+          </div>
+          <button type="submit" disabled={queueBusy || !readyVideos.length || !accounts.length}>{queueBusy ? 'Menyimpan jadwal…' : 'Simpan jadwal video'}</button>
+        </form>
+      </>}
+    </section>
+
+    <section className="panel">
+      <div className="panelhead"><div><h2>Antrean video ({activeQueue.length})</h2><p>Daftar video yang sudah diberi waktu rencana. Urut dari jadwal terdekat.</p></div><button type="button" className="secondary" onClick={loadPublishing}>Muat ulang</button></div>
+      {activeQueue.length===0 ? <div className="empty">Belum ada video yang dijadwalkan.</div> : <div className="tablewrap"><table><thead><tr><th>Video</th><th>Waktu rencana</th><th>Akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{activeQueue.map(item=><tr key={item.id}>
+        <td><b>{item.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Mode persiapan · belum dipublikasikan</small></td>
+        <td>{item.scheduled_at ? new Date(item.scheduled_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}) : 'Belum ditentukan'}</td>
+        <td>{item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : '—'}</td>
+        <td><span className="queue-state">{item.queue_status === 'published' ? 'Terbit' : item.queue_status === 'failed' ? 'Gagal' : item.approval_status === 'approved' ? 'Disetujui' : 'Menunggu persiapan'}</span><small>Persetujuan: {item.approval_status === 'pending' ? 'menunggu' : item.approval_status}</small></td>
+        <td><button type="button" className="secondary" disabled={cancelBusy===item.id || item.queue_status==='published'} onClick={()=>cancelVideo(item)}>{cancelBusy===item.id ? 'Membatalkan…' : 'Batalkan'}</button></td>
+      </tr>)}</tbody></table></div>}
+    </section>
+
+    <section className="panel">
+      <div className="panelhead"><div><h2>Agenda produksi konten</h2><p>Catat ide, riset, atau kegiatan produksi yang belum menjadi video final.</p></div><button type="button" className="secondary" onClick={load}>Muat ulang</button></div>
+      <form onSubmit={addSchedule} className="schedule-fields schedule-plan-form">
+        <label>Judul agenda<input placeholder="Contoh: Riset fakta untuk video berikutnya" value={title} onChange={e=>setTitle(e.target.value)} required/></label>
+        <label>Waktu rencana<input type="datetime-local" value={plannedAt} onChange={e=>setPlannedAt(e.target.value)} required/></label>
+        <label>Akun (opsional)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Tanpa akun tertentu</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle}</option>)}</select></label>
+        <label>Catatan (opsional)<input value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Catatan produksi"/></label>
+        <button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Tambah agenda'}</button>
+      </form>
+      <div className="panelhead" style={{marginTop:24}}><div><h2>Agenda ({items.length})</h2><p>Urut berdasarkan waktu yang direncanakan.</p></div></div>
+      {items.length===0 ? <div className="empty">Belum ada agenda produksi.</div> : <div className="tablewrap"><table><thead><tr><th>Agenda</th><th>Waktu</th><th>Akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.notes || ''}</small></td><td>{new Date(item.planned_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</td><td>{item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : '—'}</td><td><select value={item.status} onChange={e=>changeStatus(item,e.target.value)}><option value="draft">Draft</option><option value="scheduled">Terjadwal</option><option value="published">Selesai</option><option value="cancelled">Dibatalkan</option></select></td><td><button type="button" className="secondary" onClick={()=>remove(item)}>Hapus</button></td></tr>)}</tbody></table></div>}
+    </section>
+  </div>;
 }
 
 function AccountHealth({ session, accounts, setNotice }) {
