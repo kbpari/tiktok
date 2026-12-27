@@ -75,7 +75,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [benefit, setBenefit] = React.useState('');
   const [style, setStyle] = React.useState('Realistis, modern, sinematik, dan menarik');
   const [duration, setDuration] = React.useState(30);
-  const [cta, setCta] = React.useState('Lihat detail produk sekarang');
+  const [cta, setCta] = React.useState('Ikuti Info Cerdas untuk mendapatkan tips dan informasi menarik lainnya.');
   const [prompt, setPrompt] = React.useState('');
   const [flowPrompts, setFlowPrompts] = React.useState([]);
   const [voiceover, setVoiceover] = React.useState('');
@@ -255,7 +255,18 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
         <label className="wide">Manfaat utama / poin yang boleh disampaikan<textarea value={benefit} onChange={e=>setBenefit(e.target.value)} placeholder="Tuliskan manfaat nyata dan spesifikasi yang sudah dipastikan."/></label>
         <label>Gaya video<input value={style} onChange={e=>setStyle(e.target.value)}/></label>
         <label>Durasi<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>{durations.map(d=><option key={d} value={d}>{formatDuration(d)}</option>)}</select></label>
-        <label className="wide">Ajakan (CTA)<input value={cta} onChange={e=>setCta(e.target.value)}/></label>
+        <label className="wide">Ajakan (CTA)
+          <select value={cta} onChange={e=>setCta(e.target.value)}>
+            <option value="Ikuti Info Cerdas untuk mendapatkan tips dan informasi menarik lainnya.">Ikuti akun</option>
+            <option value="Simpan video ini agar mudah ditemukan lagi.">Simpan video</option>
+            <option value="Bagikan video ini kepada teman atau keluarga.">Bagikan video</option>
+            <option value="Tulis pendapat atau pertanyaanmu di kolom komentar.">Tulis komentar</option>
+            <option value="Tonton sampai selesai dan ikuti akun ini untuk fakta berikutnya.">Tonton dan ikuti</option>
+            <option value="Cek tautan di bio untuk informasi selengkapnya.">Cek tautan di bio</option>
+            <option value="Klik keranjang kuning untuk melihat produk.">Klik keranjang kuning</option>
+            <option value="Lihat detail produk dan pilih sesuai kebutuhanmu.">Lihat detail produk</option>
+          </select>
+        </label>
       </div>
       <div className="actions"><button onClick={generatePrompt}>Buat prompt</button><a className="textlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer">Buka Google Flow <ExternalLink size={14}/></a></div>
       {prompt && <div className="contentpack">
