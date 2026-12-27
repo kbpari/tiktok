@@ -931,7 +931,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
         video_id: item.video_id,
         queue_id: item.id,
         mode,
-        caption: (prepareCaption.trim() + (prepareHashtags.trim() ? '\\n\\n' + prepareHashtags.trim() : '')).trim(),
+        caption: (prepareCaption.trim() + (prepareHashtags.trim() ? '\n\n' + prepareHashtags.trim() : '')).trim(),
         privacy_level: privacyLevel,
         confirm_publish: true
       }
