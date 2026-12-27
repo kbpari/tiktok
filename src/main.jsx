@@ -805,7 +805,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
         .eq('render_status','ready').like('storage_path','%/merged/%')
         .order('created_at',{ascending:false}).limit(50),
       supabase.from('publishing_queue')
-        .select('id,video_id,account_id,scheduled_at,publish_mode,approval_status,queue_status,created_at,generated_videos(id,script_id,storage_path,duration_seconds,video_scripts(title,caption,hashtags)),tiktok_accounts(handle)')
+        .select('id,video_id,account_id,scheduled_at,publish_mode,approval_status,queue_status,platform_post_id,created_at,generated_videos(id,script_id,storage_path,duration_seconds,video_scripts(title,caption,hashtags)),tiktok_accounts(handle)')
         .order('scheduled_at',{ascending:true}).limit(100)
     ]);
     if (videoResult.error) setNotice('Gagal memuat video final: ' + videoResult.error.message);
@@ -836,7 +836,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
         setPrepareHashtags((next.generated_videos?.video_scripts?.hashtags || []).join(' '));
       }
     }
-  }, [accounts, selectedVideoId, setNotice]);
+  }, [accounts, selectedVideoId, selectedQueueId, setNotice]);
 
   React.useEffect(() => { load(); loadPublishing(); }, [load, loadPublishing]);
 
@@ -945,6 +945,16 @@ function ContentSchedule({ session, accounts, setNotice }) {
     setPublishBusy(false);
   }
 
+  async function refreshTikTokStatus() {
+    const item = queueItems.find(row => row.id === selectedQueueId);
+    if (!item?.platform_post_id) { setNotice('Video ini belum dikirim ke TikTok melalui KBDuit.'); return; }
+    setPublishBusy(true);
+    const { data, error } = await supabase.functions.invoke('tiktok-publish-status', { body: { queue_id: item.id } });
+    if (error || !data?.ok) setNotice(data?.error || error?.message || 'Status TikTok belum dapat diperiksa.');
+    else { setNotice(data.message); await loadPublishing(); }
+    setPublishBusy(false);
+  }
+
   async function markManuallyPublished() {
     const item = queueItems.find(row => row.id === selectedQueueId);
     if (!item) { setNotice('Pilih video dari antrean terlebih dahulu.'); return; }
@@ -1045,6 +1055,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
             <button type="button" onClick={()=>sendToTikTok('direct')} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Mengirim…':'Posting langsung ke TikTok'}</button>
             <button type="button" className="secondary" onClick={()=>sendToTikTok('draft')} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Mengirim…':'Kirim sebagai draft'}</button>
             <button type="button" className="secondary" onClick={()=>window.open('https://www.tiktok.com/upload','_blank','noopener,noreferrer')} disabled={selectedQueue.queue_status==='published'}>Buka unggah TikTok <ExternalLink size={14}/></button>
+            <button type="button" className="secondary" onClick={refreshTikTokStatus} disabled={publishBusy || !selectedQueue.platform_post_id}>{publishBusy?'Memeriksa…':'Periksa status TikTok'}</button>
             <button type="button" className="published-button" onClick={markManuallyPublished} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Memperbarui…':'Tandai sudah dipublikasikan manual'}</button>
           </div>
           <div className="schedule-warning"><b>Posting langsung memerlukan izin video.publish dan audit TikTok.</b><span>Pengiriman draft memerlukan izin video.upload. Jika izin belum disetujui dan diberikan saat akun dihubungkan ulang, KBDuit akan menampilkan pesan dan tidak mengirim video. Untuk posting langsung, hasil awal dapat dibatasi privat sampai audit aplikasi disetujui.</span></div>
