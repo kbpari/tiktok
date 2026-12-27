@@ -1015,10 +1015,10 @@ function ContentSchedule({ session, accounts, setNotice }) {
     <section className="panel">
       <div className="panelhead"><div><h2>Antrean video ({activeQueue.length})</h2><p>Daftar video yang sudah diberi waktu rencana. Urut dari jadwal terdekat.</p></div><button type="button" className="secondary" onClick={loadPublishing}>Muat ulang</button></div>
       {activeQueue.length===0 ? <div className="empty">Belum ada video yang dijadwalkan.</div> : <div className="tablewrap"><table><thead><tr><th>Video</th><th>Waktu rencana</th><th>Akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{activeQueue.map(item=><tr key={item.id}>
-        <td><b>{item.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Mode persiapan · {item.queue_status === 'published' ? 'sudah ditandai terbit' : item.queue_status === 'processing' ? 'sedang diproses TikTok' : 'belum dipublikasikan'}</small></td>
+        <td><b>{item.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Mode persiapan · {item.queue_status === 'published' ? 'sudah ditandai terbit' : item.queue_status === 'processing' ? 'sedang diproses TikTok' : item.queue_status === 'draft_ready' ? 'draft sudah dikirim ke TikTok' : 'belum dipublikasikan'}</small></td>
         <td>{item.scheduled_at ? new Date(item.scheduled_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}) : 'Belum ditentukan'}</td>
         <td>{item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : '—'}</td>
-        <td><span className="queue-state">{item.queue_status === 'published' ? 'Terbit' : item.queue_status === 'processing' ? 'Diproses TikTok' : item.queue_status === 'failed' ? 'Gagal' : item.approval_status === 'approved' ? 'Disetujui' : 'Menunggu persiapan'}</span><small>Persetujuan: {item.approval_status === 'pending' ? 'menunggu' : item.approval_status}</small></td>
+        <td><span className="queue-state">{item.queue_status === 'published' ? 'Terbit' : item.queue_status === 'processing' ? 'Diproses TikTok' : item.queue_status === 'draft_ready' ? 'Draft di TikTok' : item.queue_status === 'failed' ? 'Gagal' : item.approval_status === 'approved' ? 'Disetujui' : 'Menunggu persiapan'}</span><small>Persetujuan: {item.approval_status === 'pending' ? 'menunggu' : item.approval_status}</small></td>
         <td><button type="button" className="secondary" disabled={cancelBusy===item.id || item.queue_status==='published'} onClick={()=>cancelVideo(item)}>{cancelBusy===item.id ? 'Membatalkan…' : 'Batalkan'}</button></td>
       </tr>)}</tbody></table></div>}
     </section>
@@ -1034,7 +1034,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
         {selectedQueue && <>
           <div className="publication-preview">
             {selectedQueue.signedUrl ? <video src={selectedQueue.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={25}/></div>}
-            <div><b>{selectedQueue.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Akun tujuan: @{selectedQueue.tiktok_accounts?.handle || 'belum diketahui'}</small><small>Waktu rencana: {new Date(selectedQueue.scheduled_at).toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</small><small>Status: {selectedQueue.queue_status === 'published' ? 'Sudah ditandai terbit' : selectedQueue.queue_status === 'processing' ? 'Sedang diproses TikTok' : 'Belum dipublikasikan'}</small></div>
+            <div><b>{selectedQueue.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Akun tujuan: @{selectedQueue.tiktok_accounts?.handle || 'belum diketahui'}</small><small>Waktu rencana: {new Date(selectedQueue.scheduled_at).toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</small><small>Status: {selectedQueue.queue_status === 'published' ? 'Sudah ditandai terbit' : selectedQueue.queue_status === 'processing' ? 'Sedang diproses TikTok' : selectedQueue.queue_status === 'draft_ready' ? 'Draft sudah dikirim ke TikTok — buka TikTok untuk menerbitkan.' : 'Belum dipublikasikan'}</small></div>
           </div>
           <div className="publication-fields">
             <label>Caption TikTok<textarea rows="4" value={prepareCaption} onChange={e=>setPrepareCaption(e.target.value)} placeholder="Tulis caption video…"/></label>
