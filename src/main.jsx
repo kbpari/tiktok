@@ -788,7 +788,16 @@ function ContentSchedule({ session, accounts, setNotice }) {
   const [prepareHashtags, setPrepareHashtags] = React.useState('');
   const [prepareBusy, setPrepareBusy] = React.useState(false);
   const [publishBusy, setPublishBusy] = React.useState(false);
-  const [privacyLevel, setPrivacyLevel] = React.useState('PUBLIC_TO_EVERYONE');
+  const [creatorInfo, setCreatorInfo] = React.useState(null);
+  const [creatorInfoBusy, setCreatorInfoBusy] = React.useState(false);
+  const [privacyLevel, setPrivacyLevel] = React.useState('');
+  const [allowComment, setAllowComment] = React.useState(false);
+  const [allowDuet, setAllowDuet] = React.useState(false);
+  const [allowStitch, setAllowStitch] = React.useState(false);
+  const [musicConsent, setMusicConsent] = React.useState(false);
+  const [commercialDisclosure, setCommercialDisclosure] = React.useState(false);
+  const [promoteOwnBrand, setPromoteOwnBrand] = React.useState(false);
+  const [promoteThirdParty, setPromoteThirdParty] = React.useState(false);
 
   const load = React.useCallback(async () => {
     const { data, error } = await supabase.from('content_schedule')
@@ -919,9 +928,41 @@ function ContentSchedule({ session, accounts, setNotice }) {
     setPrepareBusy(false);
   }
 
+  async function loadTikTokCreatorInfo() {
+    const item = queueItems.find(row => row.id === selectedQueueId);
+    if (!item?.account_id) { setNotice('Pilih antrean dengan akun TikTok yang terhubung.'); return; }
+    setCreatorInfoBusy(true);
+    setCreatorInfo(null);
+    setPrivacyLevel('');
+    setAllowComment(false); setAllowDuet(false); setAllowStitch(false);
+    setMusicConsent(false);
+    const { data, error } = await supabase.functions.invoke('tiktok-creator-info', { body: { account_id: item.account_id } });
+    if (error || !data?.ok) {
+      setNotice(data?.error || error?.message || 'Informasi izin TikTok belum dapat dimuat.');
+    } else {
+      setCreatorInfo(data.creator);
+      const max = Number(data.creator?.max_video_post_duration_sec || 0);
+      const duration = Number(item.generated_videos?.duration_seconds || 0);
+      setNotice(max && duration > max
+        ? 'Akun @' + (data.creator.nickname || data.creator.username) + ' hanya dapat memposting video hingga ' + max + ' detik. Video ini ' + duration + ' detik.'
+        : 'Izin publikasi akun @' + (data.creator.nickname || data.creator.username) + ' berhasil dimuat.');
+    }
+    setCreatorInfoBusy(false);
+  }
+
   async function sendToTikTok(mode) {
     const item = queueItems.find(row => row.id === selectedQueueId);
     if (!item?.video_id || !item?.account_id) { setNotice('Video atau akun TikTok pada antrean tidak lengkap.'); return; }
+    if (mode === 'direct') {
+      if (!creatorInfo) { setNotice('Muat informasi izin akun TikTok terlebih dahulu.'); return; }
+      if (!privacyLevel || !creatorInfo.privacy_level_options?.includes(privacyLevel)) { setNotice('Pilih privasi dari opsi resmi akun TikTok.'); return; }
+      if (!musicConsent) { setNotice('Persetujuan penggunaan musik TikTok wajib dicentang.'); return; }
+      if (commercialDisclosure && !promoteOwnBrand && !promoteThirdParty) { setNotice('Pilih apakah konten mempromosikan bisnis sendiri atau merek pihak ketiga.'); return; }
+      if (promoteThirdParty && privacyLevel === 'SELF_ONLY') { setNotice('Konten bermerek pihak ketiga tidak dapat diatur privat.'); return; }
+      const max = Number(creatorInfo.max_video_post_duration_sec || 0);
+      const duration = Number(item.generated_videos?.duration_seconds || 0);
+      if (max && duration > max) { setNotice('Durasi video melebihi batas akun TikTok (' + max + ' detik).'); return; }
+    }
     const label = mode === 'direct' ? 'menerbitkan video langsung ke TikTok' : 'mengirim video sebagai draft ke TikTok';
     if (!window.confirm('Konfirmasi: KBDuit akan ' + label + '. Lanjutkan?')) return;
     setPublishBusy(true);
@@ -933,6 +974,12 @@ function ContentSchedule({ session, accounts, setNotice }) {
         mode,
         caption: (prepareCaption.trim() + (prepareHashtags.trim() ? '\n\n' + prepareHashtags.trim() : '')).trim(),
         privacy_level: privacyLevel,
+        allow_comment: allowComment,
+        allow_duet: allowDuet,
+        allow_stitch: allowStitch,
+        music_consent: musicConsent,
+        brand_content_toggle: commercialDisclosure && promoteThirdParty,
+        brand_organic_toggle: commercialDisclosure && promoteOwnBrand,
         confirm_publish: true
       }
     });
@@ -1041,12 +1088,38 @@ function ContentSchedule({ session, accounts, setNotice }) {
             <label>Hashtag<textarea rows="3" value={prepareHashtags} onChange={e=>setPrepareHashtags(e.target.value)} placeholder="#InfoMenarik #Edukasi"/></label>
           </div>
           <div className="publication-fields">
+            <div>
+              <button type="button" className="secondary" onClick={loadTikTokCreatorInfo} disabled={creatorInfoBusy || publishBusy}>
+                {creatorInfoBusy ? 'Memuat izin akun…' : 'Muat izin akun untuk posting langsung'}
+              </button>
+              {creatorInfo && <div className="storagehint" style={{marginTop:8}}>
+                Akun tujuan: <b>{creatorInfo.nickname || creatorInfo.username}</b> (@{creatorInfo.username})
+                <br/>Batas durasi akun: {creatorInfo.max_video_post_duration_sec || '—'} detik
+              </div>}
+            </div>
             <label>Privasi posting langsung
-              <select value={privacyLevel} onChange={e=>setPrivacyLevel(e.target.value)}>
-                <option value="PUBLIC_TO_EVERYONE">Publik (semua orang)</option>
-                <option value="MUTUAL_FOLLOW_FRIENDS">Teman saling mengikuti</option>
-                <option value="SELF_ONLY">Hanya saya</option>
+              <select value={privacyLevel} onChange={e=>setPrivacyLevel(e.target.value)} disabled={!creatorInfo}>
+                <option value="">Pilih privasi akun…</option>
+                {(creatorInfo?.privacy_level_options || []).map(value=><option key={value} value={value}>{value==='PUBLIC_TO_EVERYONE'?'Publik (semua orang)':value==='MUTUAL_FOLLOW_FRIENDS'?'Teman saling mengikuti':value==='FOLLOWER_OF_CREATOR'?'Pengikut':value==='SELF_ONLY'?'Hanya saya':value}</option>)}
               </select>
+            </label>
+            <div className="publication-consents">
+              <b>Izinkan interaksi pada video</b>
+              <label><input type="checkbox" checked={allowComment} disabled={!creatorInfo || creatorInfo.comment_disabled} onChange={e=>setAllowComment(e.target.checked)}/> Izinkan komentar {creatorInfo?.comment_disabled?'(dinonaktifkan di pengaturan TikTok)':''}</label>
+              <label><input type="checkbox" checked={allowDuet} disabled={!creatorInfo || creatorInfo.duet_disabled} onChange={e=>setAllowDuet(e.target.checked)}/> Izinkan Duet {creatorInfo?.duet_disabled?'(dinonaktifkan di pengaturan TikTok)':''}</label>
+              <label><input type="checkbox" checked={allowStitch} disabled={!creatorInfo || creatorInfo.stitch_disabled} onChange={e=>setAllowStitch(e.target.checked)}/> Izinkan Stitch {creatorInfo?.stitch_disabled?'(dinonaktifkan di pengaturan TikTok)':''}</label>
+            </div>
+            <div className="publication-consents">
+              <label><input type="checkbox" checked={commercialDisclosure} onChange={e=>{setCommercialDisclosure(e.target.checked); if(!e.target.checked){setPromoteOwnBrand(false);setPromoteThirdParty(false);}}}/> Konten ini mempromosikan bisnis, produk, atau layanan</label>
+              {commercialDisclosure && <>
+                <label><input type="checkbox" checked={promoteOwnBrand} onChange={e=>setPromoteOwnBrand(e.target.checked)}/> Bisnis/merek saya sendiri (label konten promosi)</label>
+                <label><input type="checkbox" checked={promoteThirdParty} disabled={privacyLevel==='SELF_ONLY'} onChange={e=>setPromoteThirdParty(e.target.checked)}/> Merek atau pihak ketiga (label kemitraan berbayar)</label>
+                {promoteThirdParty && <small>Konten bermerek pihak ketiga tidak dapat menggunakan privasi “Hanya saya”.</small>}
+              </>}
+            </div>
+            <label className="publication-consent-line">
+              <input type="checkbox" checked={musicConsent} onChange={e=>setMusicConsent(e.target.checked)}/>
+              By posting, you agree to TikTok's Music Usage Confirmation.
             </label>
           </div>
           <div className="publication-actions">
