@@ -659,6 +659,9 @@ function AccountHealth({ session, accounts, setNotice }) {
   const [loading, setLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState('');
   const [syncing, setSyncing] = React.useState('');
+  const [reauthorizing, setReauthorizing] = React.useState('');
+  const [videosByAccount, setVideosByAccount] = React.useState({});
+  const [profilesByAccount, setProfilesByAccount] = React.useState({});
   const load = React.useCallback(async () => {
     setLoading(true);
     const [m,l] = await Promise.all([
@@ -689,6 +692,19 @@ function AccountHealth({ session, accounts, setNotice }) {
       setNotice('Gagal memperbarui koneksi: ' + (error?.message || 'Periksa jaringan lalu coba lagi.'));
     } finally { setRefreshing(''); }
   }
+  async function reauthorizeTikTok(account) {
+    setReauthorizing(account.id);
+    setNotice('Membuka persetujuan ulang TikTok untuk mengaktifkan izin profil, statistik, dan video…');
+    try {
+      const { data, error } = await supabase.functions.invoke('tiktok-oauth', { body: { action: 'start' } });
+      if (error) throw error;
+      if (!data?.authorize_url) throw new Error(data?.error || 'URL otorisasi TikTok tidak tersedia.');
+      window.location.assign(data.authorize_url);
+    } catch (error) {
+      setNotice('Gagal memulai otorisasi ulang: ' + (error?.message || 'Periksa koneksi lalu coba lagi.'));
+      setReauthorizing('');
+    }
+  }
   async function syncTikTok(account) {
     setSyncing(account.id);
     setNotice('Mengambil data profil TikTok @' + account.handle + '…');
@@ -699,11 +715,18 @@ function AccountHealth({ session, accounts, setNotice }) {
         setNotice(data?.error || 'Sinkronisasi TikTok belum berhasil.');
         return;
       }
-      if (data.stats_synced) {
-        setNotice('Berhasil sinkron: @' + (data.username || account.handle) + ' · ' + Number(data.followers_count).toLocaleString('id-ID') + ' followers · ' + Number(data.following_count || 0).toLocaleString('id-ID') + ' following · ' + Number(data.likes_count || 0).toLocaleString('id-ID') + ' likes · ' + Number(data.video_count || 0).toLocaleString('id-ID') + ' video.');
-      } else {
-        setNotice('Profil berhasil disinkronkan. Statistik belum tersedia karena izin user.info.stats belum diberikan TikTok. Izin aktif: ' + (data.granted_scopes || []).join(', '));
-      }
+      setProfilesByAccount(current => ({ ...current, [account.id]: {
+        bio: data.bio_description || '',
+        profileUrl: data.profile_deep_link || '',
+        isVerified: data.is_verified === true,
+        username: data.username || account.handle,
+      }}));
+      setVideosByAccount(current => ({ ...current, [account.id]: Array.isArray(data.videos) ? data.videos : [] }));
+      const statsText = data.stats_synced
+        ? Number(data.followers_count).toLocaleString('id-ID') + ' followers, ' + Number(data.following_count || 0).toLocaleString('id-ID') + ' following, ' + Number(data.likes_count || 0).toLocaleString('id-ID') + ' likes'
+        : 'statistik belum tersedia';
+      const videosText = data.videos_synced ? (data.videos || []).length + ' video publik dimuat' : 'video publik belum berhasil dimuat';
+      setNotice('Sinkronisasi selesai untuk @' + (data.username || account.handle) + ': ' + statsText + '; ' + videosText + '. Izin aktif: ' + (data.granted_scopes || []).join(', '));
       await load();
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('kbduit-accounts-refresh'));
     } catch (error) {
@@ -721,7 +744,9 @@ function AccountHealth({ session, accounts, setNotice }) {
     {loading ? <div className="empty">Memeriksa data akun…</div> : accounts.length===0 ? <div className="empty">Belum ada akun untuk diperiksa.</div> : <div className="tablewrap"><table><thead><tr><th>Akun</th><th>Koneksi</th><th>Statistik terakhir</th><th>Aktivitas terakhir</th><th>Keterangan / Aksi</th></tr></thead><tbody>{accounts.map(a=>{
       const m=latest(a), log=latestLog(a), connected=a.connection_status==='connected', stamp=m?.recorded_at || a.last_metrics_at, age=stamp ? (Date.now()-new Date(stamp).getTime())/3600000 : null;
       const fresh=age!==null && age<24;
-      return <tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu sinkronkan statistik'}</small>{connected && <div style={{display:'grid',gap:6,marginTop:6}}><button type="button" className="secondary" disabled={!!refreshing || !!syncing} onClick={()=>refreshConnection(a)}>{refreshing===a.id?'Memperbarui…':'Perbarui koneksi'}</button><button type="button" disabled={!!refreshing || !!syncing} onClick={()=>syncTikTok(a)}>{syncing===a.id?'Menyinkronkan…':'Sinkronkan TikTok'}</button></div>}</td></tr>;
+      const profile = profilesByAccount[a.id];
+      const videos = videosByAccount[a.id] || [];
+      return <tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{profile?.isVerified && <small>✓ Akun terverifikasi</small>}{profile?.bio && <small>{profile.bio}</small>}{profile?.profileUrl && <small><a href={profile.profileUrl} target="_blank" rel="noreferrer">Lihat profil TikTok</a></small>}{a.notes?.startsWith('DEMO:') && <small>DATA SIMULASI</small>}</td><td><small>{connected?'Terhubung':'Belum terhubung'}</small></td><td>{m ? Number(m.followers_count).toLocaleString('id-ID')+' followers' : 'Belum ada metrik'}<small>{stamp ? new Date(stamp).toLocaleString('id-ID') : 'Belum pernah diperbarui'}</small></td><td>{log ? log.message : 'Belum ada aktivitas' }<small>{log ? new Date(log.created_at).toLocaleString('id-ID') : ''}</small></td><td><small>{!connected?'Perlu hubungkan akun melalui Login Kit':fresh?'Data statistik kurang dari 24 jam':'Perlu sinkronkan statistik'}</small>{connected && <div style={{display:'grid',gap:6,marginTop:6}}><button type="button" className="secondary" disabled={!!refreshing || !!syncing || !!reauthorizing} onClick={()=>reauthorizeTikTok(a)}>{reauthorizing===a.id?'Membuka TikTok…':'Otorisasi ulang izin baru'}</button><button type="button" className="secondary" disabled={!!refreshing || !!syncing || !!reauthorizing} onClick={()=>refreshConnection(a)}>{refreshing===a.id?'Memperbarui…':'Perbarui koneksi'}</button><button type="button" disabled={!!refreshing || !!syncing || !!reauthorizing} onClick={()=>syncTikTok(a)}>{syncing===a.id?'Menyinkronkan…':'Sinkronkan TikTok'}</button>{videos.length>0 && <div style={{display:'grid',gap:6,marginTop:6}}><small>Video publik terbaru ({videos.length})</small>{videos.map(video=><a key={video.id} href={video.share_url || video.embed_link || '#'} target="_blank" rel="noreferrer" style={{display:'flex',gap:8,alignItems:'center',textDecoration:'none'}}>{video.cover_image_url && <img src={video.cover_image_url} alt="" style={{width:52,height:68,objectFit:'cover',borderRadius:6}}/>}<span><small>{video.title || video.video_description || 'Video TikTok'}</small><small>{Number(video.duration || 0)} detik</small></span></a>)}</div>}</div>}</td></tr>;
     })}</tbody></table></div>}
     <p className="storagehint">Sinkronisasi membaca data langsung dari TikTok melalui server dan hanya menyimpan kolom yang diizinkan. Jumlah followers, following, likes, dan video memerlukan izin user.info.stats yang telah disetujui serta diberikan saat pengguna menghubungkan ulang akun.</p>
   </section>;
