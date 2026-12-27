@@ -92,9 +92,9 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [reviewHashtags, setReviewHashtags] = React.useState('');
   const [reviewChecks, setReviewChecks] = React.useState({ watched: false, audio: false, facts: false, caption: false });
   const [reviewSaving, setReviewSaving] = React.useState(false);
+  const [selectedReviewVideoId, setSelectedReviewVideoId] = React.useState('');
   const mergedVideos = videos.filter(v => v.storage_path?.includes('/merged/'));
   const selectedReviewVideo = mergedVideos.find(v => v.id === selectedReviewVideoId) || mergedVideos[0] || null;
-  const [selectedReviewVideoId, setSelectedReviewVideoId] = React.useState('');
   React.useEffect(() => {
     if (mergedVideos.length && !mergedVideos.some(v => v.id === selectedReviewVideoId)) {
       setSelectedReviewVideoId(mergedVideos[0].id);
