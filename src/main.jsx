@@ -783,6 +783,11 @@ function ContentSchedule({ session, accounts, setNotice }) {
   const [publishAt, setPublishAt] = React.useState('');
   const [queueBusy, setQueueBusy] = React.useState(false);
   const [cancelBusy, setCancelBusy] = React.useState('');
+  const [selectedQueueId, setSelectedQueueId] = React.useState('');
+  const [prepareCaption, setPrepareCaption] = React.useState('');
+  const [prepareHashtags, setPrepareHashtags] = React.useState('');
+  const [prepareBusy, setPrepareBusy] = React.useState(false);
+  const [publishBusy, setPublishBusy] = React.useState(false);
 
   const load = React.useCallback(async () => {
     const { data, error } = await supabase.from('content_schedule')
@@ -799,7 +804,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
         .eq('render_status','ready').like('storage_path','%/merged/%')
         .order('created_at',{ascending:false}).limit(50),
       supabase.from('publishing_queue')
-        .select('id,video_id,account_id,scheduled_at,publish_mode,approval_status,queue_status,created_at,generated_videos(video_scripts(title)),tiktok_accounts(handle)')
+        .select('id,video_id,account_id,scheduled_at,publish_mode,approval_status,queue_status,created_at,generated_videos(id,script_id,storage_path,duration_seconds,video_scripts(title,caption,hashtags)),tiktok_accounts(handle)')
         .order('scheduled_at',{ascending:true}).limit(100)
     ]);
     if (videoResult.error) setNotice('Gagal memuat video final: ' + videoResult.error.message);
@@ -815,7 +820,21 @@ function ContentSchedule({ session, accounts, setNotice }) {
       }
     }
     if (queueResult.error) setNotice('Gagal memuat antrean publikasi: ' + queueResult.error.message);
-    else setQueueItems(queueResult.data || []);
+    else {
+      const withQueueUrls = await Promise.all((queueResult.data || []).map(async item => {
+        const path = item.generated_videos?.storage_path;
+        if (!path) return { ...item, signedUrl:'' };
+        const { data: signed } = await supabase.storage.from('tiktok-videos').createSignedUrl(path,3600);
+        return { ...item, signedUrl:signed?.signedUrl || '' };
+      }));
+      setQueueItems(withQueueUrls);
+      if (withQueueUrls.length && !withQueueUrls.some(item => item.id === selectedQueueId)) {
+        const next = withQueueUrls.find(item => item.queue_status !== 'cancelled') || withQueueUrls[0];
+        setSelectedQueueId(next.id);
+        setPrepareCaption(next.generated_videos?.video_scripts?.caption || '');
+        setPrepareHashtags((next.generated_videos?.video_scripts?.hashtags || []).join(' '));
+      }
+    }
   }, [accounts, selectedVideoId, setNotice]);
 
   React.useEffect(() => { load(); loadPublishing(); }, [load, loadPublishing]);
@@ -879,6 +898,38 @@ function ContentSchedule({ session, accounts, setNotice }) {
     setQueueBusy(false);
   }
 
+  function chooseQueue(id) {
+    setSelectedQueueId(id);
+    const item = queueItems.find(row => row.id === id);
+    setPrepareCaption(item?.generated_videos?.video_scripts?.caption || '');
+    setPrepareHashtags((item?.generated_videos?.video_scripts?.hashtags || []).join(' '));
+  }
+
+  async function savePublicationPack() {
+    const item = queueItems.find(row => row.id === selectedQueueId);
+    const scriptId = item?.generated_videos?.script_id;
+    if (!item || !scriptId) { setNotice('Naskah video tidak ditemukan. Pilih antrean video yang valid.'); return; }
+    setPrepareBusy(true);
+    const tags = prepareHashtags.split(/\\s+/).map(tag=>tag.trim()).filter(tag=>tag.startsWith('#'));
+    const { error } = await supabase.from('video_scripts').update({caption:prepareCaption.trim(),hashtags:tags,updated_at:new Date().toISOString()})
+      .eq('id',scriptId).eq('user_id',session.user.id);
+    if (error) setNotice('Gagal menyimpan caption dan hashtag: ' + error.message);
+    else { setNotice('Caption dan hashtag berhasil disimpan untuk video ini.'); await loadPublishing(); }
+    setPrepareBusy(false);
+  }
+
+  async function markManuallyPublished() {
+    const item = queueItems.find(row => row.id === selectedQueueId);
+    if (!item) { setNotice('Pilih video dari antrean terlebih dahulu.'); return; }
+    if (!window.confirm('Konfirmasi bahwa video ini sudah benar-benar dipublikasikan secara manual di TikTok?')) return;
+    setPublishBusy(true);
+    const { error } = await supabase.from('publishing_queue').update({queue_status:'published',approval_status:'approved',updated_at:new Date().toISOString()})
+      .eq('id',item.id).eq('user_id',session.user.id);
+    if (error) setNotice('Gagal memperbarui status publikasi: ' + error.message);
+    else { setNotice('Status diperbarui: video ditandai sudah terbit berdasarkan konfirmasi manual.'); await loadPublishing(); }
+    setPublishBusy(false);
+  }
+
   async function cancelVideo(item) {
     if (!window.confirm('Batalkan jadwal video ini? Video tetap tersimpan di galeri.')) return;
     setCancelBusy(item.id);
@@ -892,6 +943,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
 
   const selectedVideo = readyVideos.find(video => video.id === selectedVideoId) || null;
   const activeQueue = queueItems.filter(item => item.queue_status !== 'cancelled');
+  const selectedQueue = queueItems.find(item => item.id === selectedQueueId) || null;
   return <div className="studio schedule-studio">
     <section className="panel">
       <div className="panelhead"><div><h2>Jadwalkan video final</h2><p>Pilih video yang sudah selesai diperiksa, akun tujuan, serta waktu rencana publikasi.</p></div><CalendarDays size={22}/></div>
@@ -926,12 +978,40 @@ function ContentSchedule({ session, accounts, setNotice }) {
     <section className="panel">
       <div className="panelhead"><div><h2>Antrean video ({activeQueue.length})</h2><p>Daftar video yang sudah diberi waktu rencana. Urut dari jadwal terdekat.</p></div><button type="button" className="secondary" onClick={loadPublishing}>Muat ulang</button></div>
       {activeQueue.length===0 ? <div className="empty">Belum ada video yang dijadwalkan.</div> : <div className="tablewrap"><table><thead><tr><th>Video</th><th>Waktu rencana</th><th>Akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{activeQueue.map(item=><tr key={item.id}>
-        <td><b>{item.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Mode persiapan · belum dipublikasikan</small></td>
+        <td><b>{item.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Mode persiapan · {item.queue_status === 'published' ? 'sudah ditandai terbit' : 'belum dipublikasikan'}</small></td>
         <td>{item.scheduled_at ? new Date(item.scheduled_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}) : 'Belum ditentukan'}</td>
         <td>{item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : '—'}</td>
         <td><span className="queue-state">{item.queue_status === 'published' ? 'Terbit' : item.queue_status === 'failed' ? 'Gagal' : item.approval_status === 'approved' ? 'Disetujui' : 'Menunggu persiapan'}</span><small>Persetujuan: {item.approval_status === 'pending' ? 'menunggu' : item.approval_status}</small></td>
         <td><button type="button" className="secondary" disabled={cancelBusy===item.id || item.queue_status==='published'} onClick={()=>cancelVideo(item)}>{cancelBusy===item.id ? 'Membatalkan…' : 'Batalkan'}</button></td>
       </tr>)}</tbody></table></div>}
+    </section>
+
+    <section className="panel publication-panel">
+      <div className="panelhead"><div><h2>Persiapan Publikasi</h2><p>Siapkan caption dan hashtag, buka halaman unggah TikTok, lalu konfirmasi setelah video benar-benar tayang.</p></div><ExternalLink size={22}/></div>
+      {activeQueue.length===0 ? <div className="empty">Belum ada video dalam antrean. Simpan jadwal video final terlebih dahulu.</div> : <>
+        <label className="publication-select">Pilih video antrean
+          <select value={selectedQueueId} onChange={e=>chooseQueue(e.target.value)}>
+            {queueItems.filter(item=>item.queue_status!=='cancelled').map(item=><option key={item.id} value={item.id}>{item.generated_videos?.video_scripts?.title || 'Video'} · {item.tiktok_accounts?.handle ? '@'+item.tiktok_accounts.handle : 'akun'} · {new Date(item.scheduled_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</option>)}
+          </select>
+        </label>
+        {selectedQueue && <>
+          <div className="publication-preview">
+            {selectedQueue.signedUrl ? <video src={selectedQueue.signedUrl} controls preload="metadata"/> : <div className="videofallback"><Video size={25}/></div>}
+            <div><b>{selectedQueue.generated_videos?.video_scripts?.title || 'Video terjadwal'}</b><small>Akun tujuan: @{selectedQueue.tiktok_accounts?.handle || 'belum diketahui'}</small><small>Waktu rencana: {new Date(selectedQueue.scheduled_at).toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</small><small>Status: {selectedQueue.queue_status === 'published' ? 'Sudah ditandai terbit' : 'Belum dipublikasikan'}</small></div>
+          </div>
+          <div className="publication-fields">
+            <label>Caption TikTok<textarea rows="4" value={prepareCaption} onChange={e=>setPrepareCaption(e.target.value)} placeholder="Tulis caption video…"/></label>
+            <label>Hashtag<textarea rows="3" value={prepareHashtags} onChange={e=>setPrepareHashtags(e.target.value)} placeholder="#InfoMenarik #Edukasi"/></label>
+          </div>
+          <div className="publication-actions">
+            <button type="button" onClick={savePublicationPack} disabled={prepareBusy || selectedQueue.queue_status==='published'}>{prepareBusy?'Menyimpan…':'Simpan caption & hashtag'}</button>
+            <button type="button" className="secondary" onClick={()=>navigator.clipboard?.writeText(prepareCaption + (prepareHashtags ? '\n\n'+prepareHashtags : '')).then(()=>setNotice('Caption dan hashtag disalin.')).catch(()=>setNotice('Clipboard tidak tersedia; salin teks secara manual.'))}>Salin caption + hashtag</button>
+            <button type="button" className="secondary" onClick={()=>window.open('https://www.tiktok.com/upload','_blank','noopener,noreferrer')} disabled={selectedQueue.queue_status==='published'}>Buka unggah TikTok <ExternalLink size={14}/></button>
+            <button type="button" className="published-button" onClick={markManuallyPublished} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Memperbarui…':'Tandai sudah dipublikasikan'}</button>
+          </div>
+          <div className="schedule-warning"><b>Publikasi dilakukan manual.</b><span>Unduh atau pilih video di halaman TikTok, tempel caption dan hashtag, lalu publikasikan. Tombol terakhir hanya memperbarui status KBDuit setelah kamu mengonfirmasi video sudah tayang.</span></div>
+        </>}
+      </>}
     </section>
 
     <section className="panel">
