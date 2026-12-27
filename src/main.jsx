@@ -23,13 +23,15 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
   const who = audience.trim() || 'Pengguna TikTok di Indonesia';
   const why = benefit.trim() || 'menampilkan topik dengan jelas dan memberi informasi yang bermanfaat';
   const action = cta.trim() || 'Ikuti akun ini untuk informasi berikutnya';
-  // Video 30 detik dibuat menjadi lima adegan khusus; durasi lain tetap memakai klip 10 detik.
-  const sceneCount = duration === 30 ? 5 : Math.ceil(duration / clipSeconds);
+  // Video 30 detik: satu pembuka + lima fakta, masing-masing lima detik.
+  const sceneCount = duration === 30 ? 6 : Math.ceil(duration / clipSeconds);
   const sceneDuration = duration / sceneCount;
   const factPoints = [
-    'Fakta pertama yang sudah diverifikasi. Jelaskan dengan singkat dan visual pendukung.',
+    'Fakta pertama yang sudah diverifikasi. Jelaskan singkat dengan visual pendukung.',
     'Fakta kedua yang sudah diverifikasi. Berikan contoh visual yang mudah dipahami.',
-    'Fakta ketiga yang sudah diverifikasi. Jangan menambahkan klaim tanpa sumber.'
+    'Fakta ketiga yang sudah diverifikasi. Tampilkan detail pendukung yang relevan.',
+    'Fakta keempat yang sudah diverifikasi. Jangan menambahkan klaim tanpa sumber.',
+    'Fakta kelima yang sudah diverifikasi. Akhiri dengan kesimpulan singkat yang mengantar CTA.'
   ];
   const scenes = Array.from({ length: sceneCount }, (_, i) => {
     const from = Math.round(i * sceneDuration);
@@ -39,15 +41,13 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
       if (i === 0) {
         role = 'HOOK / PEMBUKA';
         purpose = `Tampilkan judul besar “${name}” dan visual pembuka yang membuat penasaran. Perkenalkan bahwa video berisi lima fakta menarik.`;
-        narration = `Kamu mungkin belum tahu hal-hal menarik tentang ${name}. Simak sampai akhir, karena salah satunya bisa mengejutkanmu!`;
-      } else if (i <= 3) {
-        role = `FAKTA ${i}`;
-        purpose = i === 1 ? factPoints[0] : i === 2 ? factPoints[1] : factPoints[2];
-        narration = `Fakta ${i}: [GANTI DENGAN FAKTA YANG SUDAH DIVERIFIKASI DAN SUMBERNYA].`;
+        narration = `Kamu mungkin belum tahu lima fakta menarik tentang ${name}. Simak sampai akhir!`;
       } else {
-        role = 'KESIMPULAN + CTA';
-        purpose = `Rangkum tiga fakta utama, tampilkan identitas akun Info Cerdas, lalu ajak penonton mengikuti akun. CTA: ${action}.`;
-        narration = `Itulah beberapa fakta menarik hari ini. ${action}`;
+        role = `FAKTA ${i}`;
+        purpose = factPoints[i - 1];
+        narration = i === 5
+          ? `Fakta 5: [GANTI DENGAN FAKTA YANG SUDAH DIVERIFIKASI DAN SUMBERNYA]. ${action}`
+          : `Fakta ${i}: [GANTI DENGAN FAKTA YANG SUDAH DIVERIFIKASI DAN SUMBERNYA].`;
       }
     } else {
       role = i === 0 ? 'PEMBUKA' : i === sceneCount - 1 ? 'PENUTUP' : 'ISI UTAMA';
