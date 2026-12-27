@@ -940,11 +940,29 @@ function ContentSchedule({ session, accounts, setNotice }) {
     setPrivacyLevel('');
     setAllowComment(false); setAllowDuet(false); setAllowStitch(false);
     setMusicConsent(false);
-    const { data: capabilityData, error: capabilityError } = await supabase.functions.invoke('tiktok-publish-capabilities', { body: { account_id: item.account_id } });
+    let { data: capabilityData, error: capabilityError } = await supabase.functions.invoke('tiktok-publish-capabilities', { body: { account_id: item.account_id } });
     if (capabilityError || !capabilityData?.ok) {
       setNotice(capabilityData?.error || capabilityError?.message || 'Izin publikasi akun belum dapat dibaca.');
       setCreatorInfoBusy(false);
       return;
+    }
+    if (capabilityData.access_token_expired) {
+      setNotice('Memperbarui koneksi TikTok…');
+      const { data: refreshData, error: refreshError } = await supabase.functions.invoke('refresh-tiktok-token', { body: { account_id: item.account_id } });
+      if (refreshError || !refreshData?.ok) {
+        setNotice(refreshData?.error || refreshError?.message || 'Koneksi TikTok perlu dihubungkan ulang.');
+        setPublishCapabilities({ ...capabilityData, account_id: item.account_id });
+        setCreatorInfoBusy(false);
+        return;
+      }
+      const refreshed = await supabase.functions.invoke('tiktok-publish-capabilities', { body: { account_id: item.account_id } });
+      capabilityData = refreshed.data;
+      capabilityError = refreshed.error;
+      if (capabilityError || !capabilityData?.ok) {
+        setNotice(capabilityData?.error || capabilityError?.message || 'Izin akun belum dapat diperiksa setelah koneksi diperbarui.');
+        setCreatorInfoBusy(false);
+        return;
+      }
     }
     setPublishCapabilities({ ...capabilityData, account_id: item.account_id });
     if (!capabilityData.capabilities?.direct_post) {
