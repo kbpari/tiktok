@@ -63,8 +63,24 @@ try:
                 raise RuntimeError(f"Bagian {index} kosong.")
             local_files.append(target)
 
-        # Concat demuxer is lossless and fast when Google Flow clips share compatible MP4 streams.
-        concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in local_files), encoding="utf-8")
+        # Trim each Flow clip to its scene's share of the requested final duration.
+        scene_seconds = float(job["duration_seconds"]) / len(local_files)
+        normalized_files = []
+        for index, source in enumerate(local_files, 1):
+            normalized = root / f"normalized_{index:04d}.mp4"
+            result = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-y", "-i", str(source), "-t", f"{scene_seconds:.3f}",
+                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                 "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+                 "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
+                 "-movflags", "+faststart", str(normalized)],
+                capture_output=True, text=True
+            )
+            if result.returncode != 0 or not normalized.exists() or normalized.stat().st_size == 0:
+                raise RuntimeError(f"FFmpeg gagal menyiapkan adegan {index}: " + result.stderr[-1200:])
+            normalized_files.append(normalized)
+
+        concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in normalized_files), encoding="utf-8")
         output = root / "video-gabungan.mp4"
         result = subprocess.run(
             ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0",
@@ -72,16 +88,7 @@ try:
             capture_output=True, text=True
         )
         if result.returncode != 0:
-            # Fallback re-encode handles small differences between source clips.
-            result = subprocess.run(
-                ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0",
-                 "-i", str(concat_file), "-c:v", "libx264", "-preset", "veryfast",
-                 "-crf", "22", "-c:a", "aac", "-b:a", "192k",
-                 "-movflags", "+faststart", str(output)],
-                capture_output=True, text=True
-            )
-        if result.returncode != 0 or not output.exists() or output.stat().st_size == 0:
-            raise RuntimeError("FFmpeg gagal menggabungkan klip: " + result.stderr[-1800:])
+            raise RuntimeError("FFmpeg gagal menggabungkan adegan: " + result.stderr[-1800:])
 
         output_path = f"{job['user_id']}/merged/{JOB_ID}-video-gabungan.mp4"
         upload_headers = dict(HEADERS)
