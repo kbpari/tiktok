@@ -144,15 +144,39 @@ Deno.serve(async (req: Request) => {
       if (historyError) console.error("TikTok growth history insert failed", historyError.message);
     }
 
-    const message = hasStats
-      ? "Profil dan statistik TikTok berhasil disinkronkan."
-      : "Profil dasar TikTok berhasil disinkronkan. Statistik menunggu izin user.info.stats.";
+    let videos: Record<string, unknown>[] = [];
+    let videosSynced = false;
+    let videoError: string | null = null;
+    if (scopes.includes("video.list")) {
+      const videoUrl = new URL("https://open.tiktokapis.com/v2/video/list/");
+      videoUrl.searchParams.set("fields", "id,title,video_description,duration,cover_image_url,share_url,embed_link,create_time");
+      const videoResponse = await fetch(videoUrl.toString(), {
+        method: "POST",
+        headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json", "Cache-Control": "no-cache" },
+        body: JSON.stringify({ max_count: 20 }),
+      });
+      const videoPayload = await videoResponse.json();
+      const videoProviderError = videoPayload?.error;
+      if (videoResponse.ok && (!videoProviderError?.code || videoProviderError.code === "ok")) {
+        videos = Array.isArray(videoPayload?.data?.videos) ? videoPayload.data.videos : [];
+        videosSynced = true;
+      } else {
+        videoError = String(videoProviderError?.code || "video_list_failed");
+        console.error("TikTok video list failed", videoError, videoResponse.status);
+      }
+    }
+
+    const message = [
+      "Profil TikTok berhasil disinkronkan.",
+      hasStats ? "Statistik berhasil diperbarui." : "Statistik belum tersedia pada token ini.",
+      videosSynced ? videos.length + " video publik berhasil dimuat." : scopes.includes("video.list") ? "Daftar video gagal dimuat." : "Izin video.list belum diberikan pada token.",
+    ].join(" ");
     await admin.from("activity_logs").insert({
       user_id: authData.user.id,
       account_id: body.account_id,
       event_type: hasStats ? "tiktok_stats_synced" : "tiktok_profile_synced",
       message,
-      metadata: { granted_scopes: scopes, stats_available: hasStats },
+      metadata: { granted_scopes: scopes, stats_available: hasStats, videos_synced: videosSynced, videos_count: videos.length },
     });
 
     return json({
@@ -161,12 +185,18 @@ Deno.serve(async (req: Request) => {
       stats_synced: hasStats,
       display_name: profile.display_name || null,
       username: profile.username || null,
+      bio_description: profile.bio_description || null,
+      profile_deep_link: profile.profile_deep_link || null,
+      is_verified: typeof profile.is_verified === "boolean" ? profile.is_verified : null,
       followers_count: hasStats ? Number(profile.follower_count) : null,
       following_count: hasStats && profile.following_count !== undefined ? Number(profile.following_count) : null,
       likes_count: hasStats && profile.likes_count !== undefined ? Number(profile.likes_count) : null,
       video_count: hasStats && profile.video_count !== undefined ? Number(profile.video_count) : null,
+      videos_synced: videosSynced,
+      videos,
+      video_error: videoError,
       granted_scopes: scopes,
-      missing_scopes: ["user.info.stats"].filter(scope => !scopes.includes(scope)),
+      missing_scopes: ["user.info.profile", "user.info.stats", "video.list"].filter(scope => !scopes.includes(scope)),
       message,
     }, 200, req);
   } catch (error) {
