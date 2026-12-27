@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
 
     if (queue_id) {
       await admin.from("publishing_queue").update({
-        queue_status: "processing", approval_status: "approved", platform_post_id: initJson.data.publish_id,
+        queue_status: "processing", approval_status: "approved", publish_mode: mode, platform_post_id: initJson.data.publish_id,
         error_message: null, updated_at: new Date().toISOString(),
       }).eq("id", queue_id).eq("user_id", auth.user.id);
     }
