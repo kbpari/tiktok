@@ -798,6 +798,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
   const [commercialDisclosure, setCommercialDisclosure] = React.useState(false);
   const [promoteOwnBrand, setPromoteOwnBrand] = React.useState(false);
   const [promoteThirdParty, setPromoteThirdParty] = React.useState(false);
+  const [isAigc, setIsAigc] = React.useState(true);
 
   const load = React.useCallback(async () => {
     const { data, error } = await supabase.from('content_schedule')
@@ -910,6 +911,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
 
   function chooseQueue(id) {
     setSelectedQueueId(id);
+    setCreatorInfo(null); setPrivacyLevel(''); setMusicConsent(false);
     const item = queueItems.find(row => row.id === id);
     setPrepareCaption(item?.generated_videos?.video_scripts?.caption || '');
     setPrepareHashtags((item?.generated_videos?.video_scripts?.hashtags || []).join(' '));
@@ -980,6 +982,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
         music_consent: musicConsent,
         brand_content_toggle: commercialDisclosure && promoteThirdParty,
         brand_organic_toggle: commercialDisclosure && promoteOwnBrand,
+        is_aigc: isAigc,
         confirm_publish: true
       }
     });
@@ -1110,6 +1113,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
               <label><input type="checkbox" checked={allowStitch} disabled={!creatorInfo || creatorInfo.stitch_disabled} onChange={e=>setAllowStitch(e.target.checked)}/> Izinkan Stitch {creatorInfo?.stitch_disabled?'(dinonaktifkan di pengaturan TikTok)':''}</label>
             </div>
             <div className="publication-consents">
+              <label><input type="checkbox" checked={isAigc} onChange={e=>setIsAigc(e.target.checked)}/> Video ini dibuat dengan AI (beri label AI-generated)</label>
               <label><input type="checkbox" checked={commercialDisclosure} onChange={e=>{setCommercialDisclosure(e.target.checked); if(!e.target.checked){setPromoteOwnBrand(false);setPromoteThirdParty(false);}}}/> Konten ini mempromosikan bisnis, produk, atau layanan</label>
               {commercialDisclosure && <>
                 <label><input type="checkbox" checked={promoteOwnBrand} onChange={e=>setPromoteOwnBrand(e.target.checked)}/> Bisnis/merek saya sendiri (label konten promosi)</label>
