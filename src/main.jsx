@@ -342,7 +342,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
             <label>Hashtag<input value={reviewHashtags} onChange={e => setReviewHashtags(e.target.value)} placeholder="#InfoMenarik #Edukasi"/></label>
             <button type="button" className="secondary" disabled={reviewSaving || !selectedReviewVideo.script_id} onClick={async () => {
               setReviewSaving(true);
-              const tags = reviewHashtags.split(/\\s+/).filter(tag => tag.startsWith('#'));
+              const tags = reviewHashtags.split(/\s+/).filter(tag => tag.startsWith('#'));
               const { error } = await supabase.from('video_scripts').update({ caption: reviewCaption.trim(), hashtags: tags }).eq('id', selectedReviewVideo.script_id);
               if (error) setNotice('Gagal menyimpan caption dan hashtag: ' + error.message);
               else {
