@@ -23,25 +23,50 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
   const who = audience.trim() || 'Pengguna TikTok di Indonesia';
   const why = benefit.trim() || 'menampilkan topik dengan jelas dan memberi informasi yang bermanfaat';
   const action = cta.trim() || 'Ikuti akun ini untuk informasi berikutnya';
-  const partCount = Math.ceil(duration / clipSeconds);
-  const voiceoverParts = Array.from({ length: partCount }, (_, i) => i === 0 ? `Pernah penasaran tentang ${name}? Simak penjelasan berikut.` : i === partCount - 1 ? `Itulah hal penting tentang ${name}. ${action}` : `${name}: ${why}. Perhatikan detail dan contoh yang ditampilkan.`);
-  const segments = Array.from({ length: partCount }, (_, i) => {
-    const from = i * clipSeconds;
-    const to = Math.min((i + 1) * clipSeconds, duration);
-    const role = i === 0 ? 'PEMBUKA' : i === partCount - 1 ? 'PENUTUP' : 'ISI UTAMA';
-    const purpose = i === 0 ? `Buat hook visual dan perkenalkan ${name}.` : i === partCount - 1 ? `Rangkum ${name} dan tampilkan ajakan: ${action}.` : `Kembangkan pembahasan ${name}: ${why}. Tampilkan contoh visual yang relevan.`;
-    return { label: `BAGIAN ${i + 1} — ${role}`, time: `${from}–${to} detik`, purpose };
+  // Video 30 detik dibuat menjadi lima adegan khusus; durasi lain tetap memakai klip 10 detik.
+  const sceneCount = duration === 30 ? 5 : Math.ceil(duration / clipSeconds);
+  const sceneDuration = duration / sceneCount;
+  const factPoints = [
+    'Fakta pertama yang sudah diverifikasi. Jelaskan dengan singkat dan visual pendukung.',
+    'Fakta kedua yang sudah diverifikasi. Berikan contoh visual yang mudah dipahami.',
+    'Fakta ketiga yang sudah diverifikasi. Jangan menambahkan klaim tanpa sumber.'
+  ];
+  const scenes = Array.from({ length: sceneCount }, (_, i) => {
+    const from = Math.round(i * sceneDuration);
+    const to = Math.round((i + 1) * sceneDuration);
+    let role, purpose, narration;
+    if (duration === 30) {
+      if (i === 0) {
+        role = 'HOOK / PEMBUKA';
+        purpose = `Tampilkan judul besar “${name}” dan visual pembuka yang membuat penasaran. Perkenalkan bahwa video berisi lima fakta menarik.`;
+        narration = `Kamu mungkin belum tahu hal-hal menarik tentang ${name}. Simak sampai akhir, karena salah satunya bisa mengejutkanmu!`;
+      } else if (i <= 3) {
+        role = `FAKTA ${i}`;
+        purpose = i === 1 ? factPoints[0] : i === 2 ? factPoints[1] : factPoints[2];
+        narration = `Fakta ${i}: [GANTI DENGAN FAKTA YANG SUDAH DIVERIFIKASI DAN SUMBERNYA].`;
+      } else {
+        role = 'KESIMPULAN + CTA';
+        purpose = `Rangkum tiga fakta utama, tampilkan identitas akun Info Cerdas, lalu ajak penonton mengikuti akun. CTA: ${action}.`;
+        narration = `Itulah beberapa fakta menarik hari ini. ${action}`;
+      }
+    } else {
+      role = i === 0 ? 'PEMBUKA' : i === sceneCount - 1 ? 'PENUTUP' : 'ISI UTAMA';
+      purpose = i === 0 ? `Buat hook visual dan perkenalkan ${name}.` : i === sceneCount - 1 ? `Rangkum ${name} dan tampilkan ajakan: ${action}.` : `Kembangkan pembahasan ${name}: ${why}. Tampilkan contoh visual yang relevan.`;
+      narration = i === 0 ? `Pernah penasaran tentang ${name}? Simak penjelasan berikut.` : i === sceneCount - 1 ? `Itulah hal penting tentang ${name}. ${action}` : `${name}: ${why}. Perhatikan detail dan contoh yang ditampilkan.`;
+    }
+    return { label: `ADEGAN ${i + 1} — ${role}`, from, to, time: `${from}–${to} detik`, purpose, narration };
   });
-  const flowPrompts = segments.map((part, i) => `Create ONE vertical 10-second TikTok clip, PART ${i + 1} OF ${partCount}. FORMAT: 9:16, target 1080x1920 or highest available. TOPIC: ${name}. AUDIENCE: ${who}. STYLE: ${style}. TIMELINE: ${part.time} of the final ${duration}-second video. ACTION: ${part.purpose} INDONESIAN VOICEOVER: ${voiceoverParts[i]} CONTINUITY: maintain the same people, wardrobe, environment, colors, lighting and camera style across all ${partCount} clips. Connect naturally to adjacent clips. No watermark, fake logos, garbled text, or invented product claims.`).join('\n\n---\n\n');
-  const voiceover = voiceoverParts.join(' ');
-  const storyboard = segments.map(part => `${part.time} | ${part.label}: ${part.purpose}`).join('\n');
+  const flowPrompts = scenes.map((scene, i) =>
+    `Create ONE standalone vertical video scene, SCENE ${i + 1} OF ${sceneCount}. EXACT DURATION: ${scene.to - scene.from} seconds. FORMAT: 9:16, target 1080x1920 or highest available. TOPIC: ${name}. AUDIENCE: ${who}. STYLE: ${style}. FINAL VIDEO TIMELINE: ${scene.time} of ${duration} seconds. SCENE ROLE: ${scene.label}. VISUAL ACTION: ${scene.purpose} INDONESIAN VOICEOVER: ${scene.narration} CONTINUITY: maintain the same people, wardrobe, environment, colors, lighting and camera style across all scenes. This is one scene only; do not combine multiple scenes into a montage. No watermark, fake logos, garbled text, or invented factual/product claims.`
+  ).join('\\n\\n---\\n\\n');
+  const voiceover = scenes.map(scene => scene.narration).join(' ');
+  const storyboard = scenes.map(scene => `${scene.time} | ${scene.label}: ${scene.purpose}`).join('\\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
   const safeProductTag = name.replace(/[^a-zA-Z0-9]/g, '');
   const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${safeProductTag}`]
     .filter(tag => tag.length > 1).join(' ');
-  return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags, partCount };
+  return { prompt: flowPrompts, voiceover, storyboard, caption, hashtags, partCount: sceneCount };
 }
-
 function formatDuration(seconds) { const mins = Math.floor(seconds / 60); const secs = seconds % 60; return mins ? `${mins} menit${secs ? ` ${secs} detik` : ''}` : `${secs} detik`; }
 
 function VideoStudio({ session, accounts, notice, setNotice }) {
