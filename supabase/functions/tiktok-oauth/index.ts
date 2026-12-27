@@ -92,7 +92,7 @@ async function start(req: Request) {
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", CLIENT_KEY);
   authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("scope", "user.info.basic");
+  authorize.searchParams.set("scope", "user.info.basic,user.info.profile,user.info.stats,video.list");
   authorize.searchParams.set("redirect_uri", REDIRECT_URI);
   authorize.searchParams.set("state", state);
   return json({ authorize_url: authorize.toString() }, 200, req);
