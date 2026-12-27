@@ -98,9 +98,6 @@ Deno.serve(async (req: Request) => {
       if (typeof body.brand_content_toggle !== "boolean" || typeof body.brand_organic_toggle !== "boolean") {
         return json(req, { error: "Pengungkapan konten komersial harus ditentukan." }, 400);
       }
-      if ((body.brand_content_toggle || body.brand_organic_toggle) && !body.brand_content_toggle && !body.brand_organic_toggle) {
-        return json(req, { error: "Pilih jenis pengungkapan konten komersial." }, 400);
-      }
       if (body.brand_content_toggle && selectedPrivacy === "SELF_ONLY") {
         return json(req, { error: "Konten bermerek pihak ketiga tidak dapat dipublikasikan dengan privasi Hanya saya." }, 400);
       }
