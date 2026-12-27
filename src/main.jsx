@@ -91,11 +91,11 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     const idea = savedIdeas.find(item => item.id === selectedIdeaId);
     if (!idea) { setNotice('Pilih ide dari bank ide terlebih dahulu.'); return; }
     const raw = idea.outline || '';
-    const match = raw.match(/NASKAH NARASI:\\s*([\\s\\S]*)$/i);
+    const match = raw.match(/NASKAH NARASI:\s*([\s\S]*)$/i);
     const scriptText = match ? match[1].trim() : raw;
     const outlineText = match ? raw.slice(0, match.index).trim() : raw;
     setProduct(idea.topic || '');
-    setBenefit([idea.hook || '', outlineText].filter(Boolean).join('\\n\\n'));
+    setBenefit([idea.hook || '', outlineText].filter(Boolean).join('\n\n'));
     setVoiceover(scriptText);
     setStoryboard(outlineText);
     if (idea.account_id) setAccountId(idea.account_id);
