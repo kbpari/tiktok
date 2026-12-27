@@ -58,9 +58,9 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
   });
   const flowPrompts = scenes.map((scene, i) =>
     `Create ONE standalone vertical video scene, SCENE ${i + 1} OF ${sceneCount}. EXACT DURATION: ${scene.to - scene.from} seconds. FORMAT: 9:16, target 1080x1920 or highest available. TOPIC: ${name}. AUDIENCE: ${who}. STYLE: ${style}. FINAL VIDEO TIMELINE: ${scene.time} of ${duration} seconds. SCENE ROLE: ${scene.label}. VISUAL ACTION: ${scene.purpose} INDONESIAN VOICEOVER: ${scene.narration} CONTINUITY: maintain the same people, wardrobe, environment, colors, lighting and camera style across all scenes. This is one scene only; do not combine multiple scenes into a montage. No watermark, fake logos, garbled text, or invented factual/product claims.`
-  ).join('\\n\\n---\\n\\n');
+  ).join('\n\n---\n\n');
   const voiceover = scenes.map(scene => scene.narration).join(' ');
-  const storyboard = scenes.map(scene => `${scene.time} | ${scene.label}: ${scene.purpose}`).join('\\n');
+  const storyboard = scenes.map(scene => `${scene.time} | ${scene.label}: ${scene.purpose}`).join('\n');
   const caption = `Kenali ${name}! ${why}. ${action}.`;
   const safeProductTag = name.replace(/[^a-zA-Z0-9]/g, '');
   const hashtags = ['#TikTokIndonesia', '#InfoMenarik', '#KontenEdukasi', '#FYP', `#${safeProductTag}`]
