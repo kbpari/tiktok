@@ -11,7 +11,7 @@ async function decrypt(v:string){if(!KEY)throw new Error("Kunci enkripsi token b
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:headers(req)});
  if(req.method!=="POST")return reply(req,{error:"Gunakan POST."},405);
- const jwt=(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+ const jwt=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
  if(!jwt)return reply(req,{error:"Sesi login tidak ditemukan."},401);
  const userClient=createClient(URL,ANON,{global:{headers:{Authorization:"Bearer "+jwt}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:auth,error:authError}=await userClient.auth.getUser(jwt);
