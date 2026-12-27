@@ -58,6 +58,8 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   const [hashtags, setHashtags] = React.useState('');
   const [caption, setCaption] = React.useState('');
   const [accountId, setAccountId] = React.useState('');
+  const [savedIdeas, setSavedIdeas] = React.useState([]);
+  const [selectedIdeaId, setSelectedIdeaId] = React.useState('');
   const [videos, setVideos] = React.useState([]);
   const [mergeFiles, setMergeFiles] = React.useState([]);
   const [mergeBusy, setMergeBusy] = React.useState(false);
@@ -75,6 +77,31 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
   }, [setNotice]);
 
   React.useEffect(() => { loadVideos(); }, [loadVideos]);
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { data, error } = await supabase.from('content_ideas').select('id, account_id, topic, niche, hook, outline, status, created_at').order('created_at', { ascending: false }).limit(50);
+      if (!alive) return;
+      if (error) setNotice('Gagal memuat bank ide: ' + error.message);
+      else setSavedIdeas(data || []);
+    })();
+    return () => { alive = false; };
+  }, [setNotice]);
+  function loadSelectedIdea() {
+    const idea = savedIdeas.find(item => item.id === selectedIdeaId);
+    if (!idea) { setNotice('Pilih ide dari bank ide terlebih dahulu.'); return; }
+    const raw = idea.outline || '';
+    const match = raw.match(/NASKAH NARASI:\\s*([\\s\\S]*)$/i);
+    const scriptText = match ? match[1].trim() : raw;
+    const outlineText = match ? raw.slice(0, match.index).trim() : raw;
+    setProduct(idea.topic || '');
+    setBenefit([idea.hook || '', outlineText].filter(Boolean).join('\\n\\n'));
+    setVoiceover(scriptText);
+    setStoryboard(outlineText);
+    if (idea.account_id) setAccountId(idea.account_id);
+    setPrompt(''); setFlowPrompts([]); setMergeFiles([]);
+    setNotice('Ide "' + (idea.topic || 'tanpa judul') + '" dimuat. Periksa isinya lalu klik Buat prompt.');
+  }
 
   function generatePrompt() {
     if (!product.trim()) { setNotice('Isi nama produk atau topik terlebih dahulu.'); return; }
@@ -190,6 +217,14 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     <section className="panel">
       <div className="panelhead"><div><h2>1. Buat prompt Google Flow</h2><p>Isi detail produk. Website menyusun prompt siap salin untuk Google Flow.</p></div><span className="stepbadge">PROMPT AI</span></div>
       <div className="formgrid">
+        <label className="wide">Ambil dari Bank Ide
+          <select value={selectedIdeaId} onChange={e=>setSelectedIdeaId(e.target.value)}>
+            <option value="">Pilih ide tersimpan…</option>
+            {savedIdeas.map(idea=><option key={idea.id} value={idea.id}>{idea.topic} · {idea.status}</option>)}
+          </select>
+          <button type="button" className="secondary inlinecopy" onClick={loadSelectedIdea} disabled={!selectedIdeaId}>Muat ide ke Video Factory</button>
+          <small className="fieldhint">Topik, hook, kerangka, dan naskah dari Riset Ide akan diisikan ke formulir ini.</small>
+        </label>
         <label>Nama produk / topik<input value={product} onChange={e=>setProduct(e.target.value)} placeholder="Contoh: botol minum stainless"/></label>
         <label>Target penonton<input value={audience} onChange={e=>setAudience(e.target.value)} placeholder="Contoh: pekerja dan mahasiswa"/></label>
         <label className="wide">Manfaat utama / poin yang boleh disampaikan<textarea value={benefit} onChange={e=>setBenefit(e.target.value)} placeholder="Tuliskan manfaat nyata dan spesifikasi yang sudah dipastikan."/></label>
