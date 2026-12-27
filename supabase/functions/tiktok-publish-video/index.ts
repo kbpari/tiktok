@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
     if (!size || size > 256 * 1024 * 1024) return json(req, { error: "Ukuran video kosong atau melebihi batas aman 256 MB." }, 413);
 
     const chunkSize = size <= 64 * 1024 * 1024 ? size : 64 * 1024 * 1024;
-    const totalChunkCount = Math.ceil(size / chunkSize);
+    const totalChunkCount = Math.floor(size / chunkSize);
     const endpoint = mode === "direct"
       ? "https://open.tiktokapis.com/v2/post/publish/video/init/"
       : "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/";
@@ -134,7 +134,7 @@ Deno.serve(async (req: Request) => {
     const uploadUrl = String(initJson.data.upload_url);
     for (let index = 0; index < totalChunkCount; index++) {
       const start = index * chunkSize;
-      const endExclusive = index === totalChunkCount - 1 ? size : Math.min(start + chunkSize, size);
+      const endExclusive = index === totalChunkCount - 1 ? size : start + chunkSize;
       const chunk = bytes.slice(start, endExclusive);
       const end = endExclusive - 1;
       const uploadRes = await fetch(uploadUrl, {
