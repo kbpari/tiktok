@@ -57,7 +57,7 @@ function buildContentPack({ product, audience, benefit, style, duration, cta }) 
     return { label: `ADEGAN ${i + 1} — ${role}`, from, to, time: `${from}–${to} detik`, purpose, narration };
   });
   const flowPrompts = scenes.map((scene, i) =>
-    `Create ONE standalone vertical video scene, SCENE ${i + 1} OF ${sceneCount}. EXACT DURATION: ${scene.to - scene.from} seconds. FORMAT: 9:16, target 1080x1920 or highest available. TOPIC: ${name}. AUDIENCE: ${who}. STYLE: ${style}. FINAL VIDEO TIMELINE: ${scene.time} of ${duration} seconds. SCENE ROLE: ${scene.label}. VISUAL ACTION: ${scene.purpose} INDONESIAN VOICEOVER: ${scene.narration} CONTINUITY: maintain the same people, wardrobe, environment, colors, lighting and camera style across all scenes. This is one scene only; do not combine multiple scenes into a montage. No watermark, fake logos, garbled text, or invented factual/product claims.`
+    `Create ONE standalone vertical video scene, SCENE ${i + 1} OF ${sceneCount}. MODEL: Omni 1.2 Flash (use this model by default). EXACT DURATION: ${scene.to - scene.from} seconds. FORMAT: vertical 9:16. RESOLUTION: 360p (use 360p, do not upscale or request 1080p). TOPIC: ${name}. AUDIENCE: ${who}. STYLE: ${style}. FINAL VIDEO TIMELINE: ${scene.time} of ${duration} seconds. SCENE ROLE: ${scene.label}. VISUAL ACTION: ${scene.purpose} INDONESIAN VOICEOVER: ${scene.narration} CONTINUITY: maintain the same people, wardrobe, environment, colors, lighting and camera style across all scenes. This is one scene only; do not combine multiple scenes into a montage. No watermark, fake logos, garbled text, or invented factual/product claims.`
   ).join('\n\n---\n\n');
   const voiceover = scenes.map(scene => scene.narration).join(' ');
   const storyboard = scenes.map(scene => `${scene.time} | ${scene.label}: ${scene.purpose}`).join('\n');
@@ -138,7 +138,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
     setStoryboard(pack.storyboard);
     setCaption(pack.caption);
     setHashtags(pack.hashtags);
-    setNotice(`Paket konten berhasil disusun: ${pack.partCount} prompt Flow berdurasi 10 detik.`);
+    setNotice(`Paket konten berhasil disusun: ${pack.partCount} prompt Flow. Setiap prompt memakai Omni 1.2 Flash dan resolusi 360p.`);
   }
 
   async function copyPrompt() {
@@ -259,8 +259,8 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       </div>
       <div className="actions"><button onClick={generatePrompt}>Buat prompt</button><a className="textlink" href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer">Buka Google Flow <ExternalLink size={14}/></a></div>
       {prompt && <div className="contentpack">
-        <div className="promptbox"><div className="prompthead"><b>1. {flowPrompts.length} prompt Google Flow (masing-masing 10 detik)</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin semua prompt</button></div>
-          {flowPrompts.map((part, index) => <div className="flow-part" key={index}><b>Bagian {index + 1} · {index * 10}–{Math.min((index + 1) * 10, duration)} detik</b><textarea readOnly value={part}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(part).then(()=>setNotice('Prompt bagian ' + (index + 1) + ' disalin.')).catch(()=>setNotice('Silakan salin prompt secara manual.'))}>Salin bagian {index + 1}</button></div>)}
+        <div className="promptbox"><div className="prompthead"><b>1. {flowPrompts.length} prompt Google Flow (Omni 1.2 Flash · 360p)</b><button className="secondary" onClick={copyPrompt}><Copy size={15}/> Salin semua prompt</button></div>
+          {flowPrompts.map((part, index) => <div className="flow-part" key={index}><b>Bagian {index + 1} · {Math.round(index * duration / flowPrompts.length)}–{Math.round((index + 1) * duration / flowPrompts.length)} detik</b><textarea readOnly value={part}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(part).then(()=>setNotice('Prompt bagian ' + (index + 1) + ' disalin.')).catch(()=>setNotice('Silakan salin prompt secara manual.'))}>Salin bagian {index + 1}</button></div>)}
         </div>
         <div className="formgrid">
           <label className="wide">2. Naskah narasi Bahasa Indonesia<textarea value={voiceover} onChange={e=>setVoiceover(e.target.value)}/><button type="button" className="secondary inlinecopy" onClick={()=>navigator.clipboard.writeText(voiceover).then(()=>setNotice('Naskah narasi disalin.')).catch(()=>setNotice('Silakan salin naskah secara manual.'))}>Salin naskah</button></label>
@@ -277,7 +277,7 @@ function VideoStudio({ session, accounts, notice, setNotice }) {
       {!flowPrompts.length ? <div className="empty"><Video size={26}/><p>Buat prompt terlebih dahulu untuk menyiapkan slot video.</p></div> : <>
         <p><b>{flowPrompts.length} bagian</b> · target {formatDuration(duration)} · urutan otomatis</p>
         <div className="merge-grid">{flowPrompts.map((_, index) => <label className="merge-part" key={index}>
-          <b>Bagian {index + 1}</b><small>{index * 10}–{Math.min((index + 1) * 10, duration)} detik</small>
+          <b>Bagian {index + 1}</b><small>{Math.round(index * duration / flowPrompts.length)}–{Math.round((index + 1) * duration / flowPrompts.length)} detik</small>
           <input type="file" accept="video/mp4,.mp4" onChange={e=>setMergeFiles(old=>old.map((f,i)=>i===index?(e.target.files?.[0]||null):f))}/>
           <small>{mergeFiles[index]?.name || "Belum dipilih"} · MP4 maksimal 50 MB</small>
         </label>)}</div>
