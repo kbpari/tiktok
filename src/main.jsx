@@ -481,10 +481,12 @@ function PublicHome() {
 }
 function IdeaResearch({ session, accounts, setNotice }) {
   const [ideas, setIdeas] = React.useState([]);
-  const [topic, setTopic] = React.useState('');
-  const [niche, setNiche] = React.useState('');
+  const [topic, setTopic] = React.useState('5 Fakta Menarik yang Jarang Diketahui Banyak Orang');
+  const [niche, setNiche] = React.useState('Edukasi dan informasi');
   const [hook, setHook] = React.useState('');
   const [outline, setOutline] = React.useState('');
+  const [script, setScript] = React.useState('');
+  const [accountId, setAccountId] = React.useState(accounts[0]?.id || '');
   const [busy, setBusy] = React.useState(false);
   const loadIdeas = React.useCallback(async () => {
     const { data, error } = await supabase.from('content_ideas').select('*').order('created_at', { ascending: false }).limit(50);
@@ -492,29 +494,58 @@ function IdeaResearch({ session, accounts, setNotice }) {
     else setIdeas(data || []);
   }, [setNotice]);
   React.useEffect(() => { loadIdeas(); }, [loadIdeas]);
+
+  function generateDraft() {
+    if (!topic.trim()) { setNotice('Isi topik terlebih dahulu.'); return; }
+    const cleanTopic = topic.trim();
+    const newHook = 'Kamu mungkin belum tahu hal-hal menarik tentang ' + cleanTopic + '. Simak sampai akhir, karena salah satunya bisa mengejutkanmu!';
+    const newOutline = [
+      'DURASI TARGET: 30 detik',
+      'ADEGAN 1 (0–3 detik): Tampilkan judul besar dan visual yang membuat penasaran.',
+      'ADEGAN 2 (3–8 detik): Perkenalkan topik dan jelaskan mengapa penonton perlu tahu.',
+      'ADEGAN 3 (8–20 detik): Sampaikan 3 poin utama dengan visual pendukung yang relevan.',
+      'ADEGAN 4 (20–26 detik): Berikan kesimpulan atau tips yang bisa langsung diingat.',
+      'ADEGAN 5 (26–30 detik): Tampilkan ajakan mengikuti akun Info Cerdas.',
+      '',
+      'CATATAN RISET: Isi poin dengan fakta yang sudah diperiksa dari sumber tepercaya. Jangan menyajikan placeholder sebagai fakta.'
+    ].join('\n');
+    const newScript = [
+      '[0–3 dtk] ' + newHook,
+      '[3–8 dtk] Hari ini kita membahas ' + cleanTopic + '.',
+      '[8–20 dtk] Pertama, [masukkan fakta terverifikasi nomor 1]. Kedua, [fakta terverifikasi nomor 2]. Ketiga, [fakta terverifikasi nomor 3].',
+      '[20–26 dtk] Jadi, hal terpenting yang perlu kamu ingat adalah [kesimpulan singkat].',
+      '[26–30 dtk] Kalau kamu suka informasi singkat dan bermanfaat, ikuti Info Cerdas!'
+    ].join('\n');
+    setHook(newHook);
+    setOutline(newOutline);
+    setScript(newScript);
+    setNotice('Draft ide dan naskah 30 detik berhasil dibuat. Lengkapi bagian fakta dengan informasi yang sudah diverifikasi sebelum dipublikasikan.');
+  }
+
   async function saveIdea(e) {
     e.preventDefault();
     if (!topic.trim()) return;
     setBusy(true);
+    const completeOutline = [outline.trim(), script.trim() ? 'NASKAH NARASI:\n' + script.trim() : ''].filter(Boolean).join('\n\n');
     const { error } = await supabase.from('content_ideas').insert({
       user_id: session.user.id,
-      account_id: null,
+      account_id: accountId || null,
       topic: topic.trim(),
       niche: niche.trim() || null,
       hook: hook.trim() || null,
-      outline: outline.trim() || null,
+      outline: completeOutline || null,
       status: 'idea'
     });
     if (error) setNotice('Gagal menyimpan ide: ' + error.message);
     else {
-      setTopic(''); setNiche(''); setHook(''); setOutline('');
-      setNotice('Ide konten berhasil disimpan.');
+      setTopic(''); setHook(''); setOutline(''); setScript('');
+      setNotice('Ide, kerangka, dan naskah berhasil disimpan.');
       await loadIdeas();
     }
     setBusy(false);
   }
   async function updateStatus(idea, status) {
-    const { error } = await supabase.from('content_ideas').update({ status }).eq('id', idea.id).eq('user_id', session.user.id);
+    const { error } = await supabase.from('content_ideas').update({ status, updated_at: new Date().toISOString() }).eq('id', idea.id).eq('user_id', session.user.id);
     if (error) setNotice('Gagal memperbarui status: ' + error.message);
     else { setNotice('Status ide diperbarui.'); loadIdeas(); }
   }
@@ -524,18 +555,26 @@ function IdeaResearch({ session, accounts, setNotice }) {
     if (error) setNotice('Gagal menghapus ide: ' + error.message);
     else { setNotice('Ide berhasil dihapus.'); loadIdeas(); }
   }
-  return <section className="panel">
-    <div className="panelhead"><div><h2>Riset & bank ide konten</h2><p>Simpan topik, hook pembuka, dan kerangka konten untuk produksi berikutnya.</p></div></div>
-    <form className="addform" onSubmit={saveIdea} style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
-      <input placeholder="Topik ide konten *" value={topic} onChange={e=>setTopic(e.target.value)} required />
-      <select value={niche} onChange={e=>setNiche(e.target.value)}><option value="">Pilih niche (opsional)</option><option>Edukasi</option><option>Tips harian</option><option>Review produk</option><option>Hiburan</option><option>Affiliate</option><option>Lainnya</option></select>
-      <input placeholder="Hook / kalimat pembuka" value={hook} onChange={e=>setHook(e.target.value)} />
-      <button disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan ide'}</button>
-      <textarea placeholder="Kerangka / poin pembahasan" value={outline} onChange={e=>setOutline(e.target.value)} rows="3" style={{gridColumn:'1 / -1'}} />
-    </form>
-    <div className="panelhead" style={{marginTop:24}}><div><h2>Daftar ide tersimpan ({ideas.length})</h2><p>Data tersimpan di akun ini dan tidak terlihat oleh pengguna lain.</p></div></div>
-    {ideas.length===0 ? <div className="empty">Belum ada ide. Tambahkan ide pertama melalui formulir di atas.</div> : <div className="tablewrap"><table><thead><tr><th>Topik</th><th>Hook / kerangka</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{ideas.map(idea=><tr key={idea.id}><td><b>{idea.topic}</b><small>{idea.niche || 'Tanpa kategori'} · {new Date(idea.created_at).toLocaleDateString('id-ID')}</small></td><td>{idea.hook || '—'}<small>{idea.outline || ''}</small></td><td><select value={idea.status} onChange={e=>updateStatus(idea,e.target.value)}><option value="idea">Ide</option><option value="draft">Draft</option><option value="ready">Siap dibuat</option><option value="published">Selesai</option></select></td><td><button type="button" className="secondary" onClick={()=>removeIdea(idea)}>Hapus</button></td></tr>)}</tbody></table></div>}
-  </section>;
+  return <div className="studio">
+    <section className="panel">
+      <div className="panelhead"><div><h2>Riset & bank ide konten</h2><p>Buat draft ide, hook, kerangka adegan, dan naskah narasi 30 detik secara otomatis.</p></div><span className="stepbadge">IDE + NASKAH</span></div>
+      <form className="addform" onSubmit={saveIdea} style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
+        <input placeholder="Topik ide konten *" value={topic} onChange={e=>setTopic(e.target.value)} required />
+        <select value={niche} onChange={e=>setNiche(e.target.value)}><option value="">Pilih niche</option><option>Edukasi dan informasi</option><option>Tips harian</option><option>Review produk</option><option>Hiburan</option><option>Affiliate</option><option>Lainnya</option></select>
+        <select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">Simpan sebagai ide umum</option>{accounts.map(a=><option key={a.id} value={a.id}>@{a.handle} {a.display_name ? '· '+a.display_name : ''}</option>)}</select>
+        <button type="button" className="secondary" onClick={generateDraft}>Buat ide & naskah otomatis</button>
+        <input placeholder="Hook / kalimat pembuka" value={hook} onChange={e=>setHook(e.target.value)} style={{gridColumn:'1 / -1'}} />
+        <textarea placeholder="Kerangka / urutan adegan" value={outline} onChange={e=>setOutline(e.target.value)} rows="5" style={{gridColumn:'1 / -1'}} />
+        <textarea placeholder="Naskah narasi video 30 detik" value={script} onChange={e=>setScript(e.target.value)} rows="6" style={{gridColumn:'1 / -1'}} />
+        <button disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan ide & naskah'}</button>
+      </form>
+      <p className="storagehint">Generator menyusun draft dan placeholder. Untuk konten fakta, lengkapi dengan fakta yang telah diverifikasi sebelum dipublikasikan.</p>
+    </section>
+    <section className="panel">
+      <div className="panelhead"><div><h2>Daftar ide tersimpan ({ideas.length})</h2><p>Data tersimpan secara privat di akun ini.</p></div><button type="button" className="secondary" onClick={loadIdeas}>Muat ulang</button></div>
+      {ideas.length===0 ? <div className="empty">Belum ada ide tersimpan. Buat draft pertama di atas.</div> : <div className="tablewrap"><table><thead><tr><th>Topik</th><th>Hook / kerangka / naskah</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{ideas.map(idea=><tr key={idea.id}><td><b>{idea.topic}</b><small>{idea.niche || 'Tanpa kategori'} · {new Date(idea.created_at).toLocaleDateString('id-ID')}</small></td><td>{idea.hook || '—'}<small style={{whiteSpace:'pre-wrap'}}>{idea.outline || ''}</small></td><td><select value={idea.status} onChange={e=>updateStatus(idea,e.target.value)}><option value="idea">Ide</option><option value="draft">Draft</option><option value="ready">Siap dibuat</option><option value="published">Selesai</option></select></td><td><button type="button" className="secondary" onClick={()=>removeIdea(idea)}>Hapus</button></td></tr>)}</tbody></table></div>}
+    </section>
+  </div>;
 }
 
 function GrowthMonitor({ session, accounts, setNotice }) {
