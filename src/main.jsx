@@ -1123,7 +1123,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
             </div>
             <label className="publication-consent-line">
               <input type="checkbox" checked={musicConsent} onChange={e=>setMusicConsent(e.target.checked)}/>
-              By posting, you agree to TikTok's Music Usage Confirmation.
+              {promoteThirdParty ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation." : "By posting, you agree to TikTok's Music Usage Confirmation."}
             </label>
           </div>
           <div className="publication-actions">
