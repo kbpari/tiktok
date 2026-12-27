@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser(jwt);
   if (authError || !auth.user) return json(req, { error: "Sesi login tidak valid." }, 401);
 
-  let body: { account_id?: string; video_id?: string; queue_id?: string; mode?: string; caption?: string; privacy_level?: string; allow_comment?: boolean; allow_duet?: boolean; allow_stitch?: boolean; music_consent?: boolean; brand_content_toggle?: boolean; brand_organic_toggle?: boolean; confirm_publish?: boolean };
+  let body: { account_id?: string; video_id?: string; queue_id?: string; mode?: string; caption?: string; privacy_level?: string; allow_comment?: boolean; allow_duet?: boolean; allow_stitch?: boolean; music_consent?: boolean; brand_content_toggle?: boolean; brand_organic_toggle?: boolean; is_aigc?: boolean; confirm_publish?: boolean };
   try { body = await req.json(); } catch { return json(req, { error: "Data permintaan tidak valid." }, 400); }
   const { account_id, video_id, queue_id, mode, caption, privacy_level } = body;
   if (!account_id || !video_id || !["direct", "draft"].includes(mode || "") || body.confirm_publish !== true) {
@@ -143,6 +143,7 @@ Deno.serve(async (req: Request) => {
       disable_comment: !body.allow_comment,
       brand_content_toggle: body.brand_content_toggle === true,
       brand_organic_toggle: body.brand_organic_toggle === true,
+      is_aigc: body.is_aigc === true,
     } : undefined;
     const initBody = mode === "direct" ? { post_info: postInfo, source_info: sourceInfo } : { source_info: sourceInfo };
     const initRes = await fetch(endpoint, {
