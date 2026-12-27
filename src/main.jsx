@@ -762,7 +762,7 @@ function App() {
   const [handle, setHandle] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [editingAccount, setEditingAccount] = React.useState(null);
-  const [profileDraft, setProfileDraft] = React.useState({ display_name:'', niche:'', bio:'' });
+  const [profileDraft, setProfileDraft] = React.useState({ handle:'', display_name:'', niche:'', bio:'' });
   const [savingProfile, setSavingProfile] = React.useState(false);
 
   React.useEffect(() => {
@@ -808,14 +808,21 @@ function App() {
 
   function openAccountProfile(account) {
     setEditingAccount(account);
-    setProfileDraft({ display_name: account.display_name || '', niche: account.niche || '', bio: account.bio || '' });
+    setProfileDraft({ handle: account.handle || '', display_name: account.display_name || '', niche: account.niche || '', bio: account.bio || '' });
   }
 
   async function saveAccountProfile(e) {
     e.preventDefault();
     if (!editingAccount) return;
     setSavingProfile(true);
+    const cleanHandle = profileDraft.handle.trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9._]{2,24}$/.test(cleanHandle) || cleanHandle.endsWith('.')) {
+      setNotice('Username harus 2–24 karakter, hanya huruf, angka, titik, atau garis bawah, dan tidak boleh diakhiri titik.');
+      setSavingProfile(false);
+      return;
+    }
     const updates = {
+      handle: cleanHandle,
       display_name: profileDraft.display_name.trim() || null,
       niche: profileDraft.niche.trim() || null,
       bio: profileDraft.bio.trim() || null,
@@ -828,11 +835,11 @@ function App() {
       .select('*')
       .single();
     if (error) {
-      setNotice('Gagal menyimpan profil akun: ' + error.message);
+      setNotice(error.code === '23505' ? 'Username tersebut sudah digunakan oleh akun lain di dashboard ini.' : 'Gagal menyimpan profil akun: ' + error.message);
     } else {
       setAccounts(current => current.map(item => item.id === data.id ? data : item));
       setEditingAccount(data);
-      setNotice('Profil pengelolaan akun berhasil disimpan di KBDuit. Perubahan nama/bio TikTok asli tetap dilakukan di aplikasi TikTok.');
+      setNotice('Profil KBDuit berhasil disimpan. Username ini hanya mengubah label di dashboard, bukan username asli TikTok. Sinkronisasi TikTok berikutnya akan menampilkan kembali username asli dari TikTok.');
     }
     setSavingProfile(false);
   }
@@ -900,7 +907,7 @@ function App() {
           <div className="profile-account"><span className="profile-avatar">{(editingAccount.display_name || editingAccount.handle || 'K').slice(0,1).toUpperCase()}</span><div><small>AKUN TIKTOK</small><b>@{editingAccount.handle}</b><span>{editingAccount.display_name || 'Nama tampilan belum diisi'}</span></div><span className="profile-status">{editingAccount.account_status || 'active'}</span></div>
           <div className="profile-section-title"><span>01</span><div><b>Identitas akun</b><small>Nama yang digunakan untuk mengelola akun di KBDuit.</small></div></div>
           <div className="profile-fields">
-            <label className="profile-field"><span>Username TikTok</span><input value={'@'+editingAccount.handle} readOnly/><small>Username asli dikelola langsung melalui aplikasi TikTok.</small></label>
+            <label className="profile-field"><span>Username TikTok</span><input value={profileDraft.handle} onChange={e=>setProfileDraft(p=>({...p,handle:e.target.value.replace(/^@/, '')}))} placeholder="Contoh: infocerdas.harian" maxLength={24}/><small>Bisa diedit sebagai label di KBDuit. Tidak mengubah username asli TikTok.</small></label>
             <label className="profile-field"><span>Nama tampilan</span><input value={profileDraft.display_name} onChange={e=>setProfileDraft(p=>({...p,display_name:e.target.value}))} placeholder="Contoh: Info Cerdas" maxLength={60}/><small>Nama tampilan untuk catatan dan perencanaan di KBDuit.</small></label>
           </div>
           <div className="profile-section-title"><span>02</span><div><b>Strategi konten</b><small>Pilih topik utama yang akan dibahas akun.</small></div></div>
@@ -908,7 +915,7 @@ function App() {
             <label className="profile-field profile-field-wide"><span>Kategori konten</span><select value={profileDraft.niche} onChange={e=>setProfileDraft(p=>({...p,niche:e.target.value}))}><option value="">Pilih kategori</option><option value="Edukasi dan informasi">Edukasi dan informasi</option><option value="Tips harian">Tips harian</option><option value="Review produk">Review produk</option><option value="Affiliate">Affiliate</option><option value="Hiburan">Hiburan</option><option value="Teknologi">Teknologi</option><option value="Kuliner">Kuliner</option><option value="Lainnya">Lainnya</option></select></label>
             <label className="profile-field profile-field-wide"><span>Bio / deskripsi profil <small className="profile-counter">{profileDraft.bio.length}/80</small></span><textarea rows="3" maxLength={80} value={profileDraft.bio} onChange={e=>setProfileDraft(p=>({...p,bio:e.target.value}))} placeholder="Contoh: Tips dan informasi menarik setiap hari."/></label>
           </div>
-          <div className="profile-info"><b>Catatan sinkronisasi</b><p>Perubahan di form ini disimpan sebagai data pengelolaan KBDuit. Untuk mengubah foto profil, username, nama tampilan, atau bio yang tampil di TikTok, lakukan langsung melalui aplikasi TikTok.</p></div>
+          <div className="profile-info"><b>Catatan username</b><p>Username di sini hanya untuk penamaan akun di KBDuit. Username asli TikTok tidak dapat diubah dari dashboard. Saat sinkronisasi TikTok berikutnya, username dashboard akan disesuaikan kembali dengan username asli dari TikTok.</p></div>
           <div className="profile-footer"><span>Pastikan data sudah benar sebelum disimpan.</span><button type="submit" disabled={savingProfile}>{savingProfile?'Menyimpan…':'Simpan Profil'}</button></div>
         </form>}
         </section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
