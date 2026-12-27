@@ -7,6 +7,10 @@ const CLIENT_KEY = Deno.env.get("TIKTOK_CLIENT_KEY") || "";
 const CLIENT_SECRET = Deno.env.get("TIKTOK_CLIENT_SECRET") || "";
 const REDIRECT_URI = Deno.env.get("TIKTOK_REDIRECT_URI") || "";
 const ENCRYPTION_KEY = Deno.env.get("TIKTOK_TOKEN_ENCRYPTION_KEY") || "";
+// Enable only after Content Posting API and both scopes are approved in TikTok Developer Portal.
+const CONTENT_POSTING_ENABLED = Deno.env.get("TIKTOK_CONTENT_POSTING_ENABLED") === "true";
+const BASE_SCOPES = ["user.info.basic", "user.info.profile", "user.info.stats", "video.list"];
+const CONTENT_POSTING_SCOPES = ["video.publish", "video.upload"];
 const APP_URL = "https://kbduit.web.id/";
 
 const allowedOrigins = new Set([
@@ -92,7 +96,10 @@ async function start(req: Request) {
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", CLIENT_KEY);
   authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("scope", "user.info.basic,user.info.profile,user.info.stats,video.list");
+  const requestedScopes = CONTENT_POSTING_ENABLED
+    ? [...BASE_SCOPES, ...CONTENT_POSTING_SCOPES]
+    : BASE_SCOPES;
+  authorize.searchParams.set("scope", requestedScopes.join(","));
   authorize.searchParams.set("redirect_uri", REDIRECT_URI);
   authorize.searchParams.set("state", state);
   return json({ authorize_url: authorize.toString() }, 200, req);
