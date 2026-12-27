@@ -1117,7 +1117,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
           <div className="publication-fields">
             <div>
               <button type="button" className="secondary" onClick={loadTikTokCreatorInfo} disabled={creatorInfoBusy || publishBusy}>
-                {creatorInfoBusy ? 'Memuat izin akun…' : 'Muat izin akun untuk posting langsung'}
+                {creatorInfoBusy ? 'Memuat izin akun…' : 'Periksa izin akun TikTok'}
               </button>
               {publishCapabilities && publishCapabilities.account_id === selectedQueue.account_id && <div className="storagehint" style={{marginTop:8}}>
                 <b>Izin akun terhubung</b><br/>
@@ -1161,7 +1161,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
             <button type="button" onClick={savePublicationPack} disabled={prepareBusy || selectedQueue.queue_status==='published'}>{prepareBusy?'Menyimpan…':'Simpan caption & hashtag'}</button>
             <button type="button" className="secondary" onClick={()=>navigator.clipboard?.writeText(prepareCaption + (prepareHashtags ? '\n\n'+prepareHashtags : '')).then(()=>setNotice('Caption dan hashtag disalin.')).catch(()=>setNotice('Clipboard tidak tersedia; salin teks secara manual.'))}>Salin caption + hashtag</button>
             <button type="button" onClick={()=>sendToTikTok('direct')} disabled={publishBusy || selectedQueue.queue_status==='published' || !creatorInfo || !privacyLevel || !musicConsent || (commercialDisclosure && !promoteOwnBrand && !promoteThirdParty)}>{publishBusy?'Mengirim…':'Posting langsung ke TikTok'}</button>
-            <button type="button" className="secondary" onClick={()=>sendToTikTok('draft')} disabled={publishBusy || selectedQueue.queue_status==='published' || (publishCapabilities?.account_id === selectedQueue.account_id && !publishCapabilities.capabilities?.draft_upload)}>{publishBusy?'Mengirim…':'Kirim sebagai draft'}</button>
+            <button type="button" className="secondary" onClick={()=>sendToTikTok('draft')} disabled={publishBusy || selectedQueue.queue_status==='published' || publishCapabilities?.account_id !== selectedQueue.account_id || !publishCapabilities.capabilities?.draft_upload}>{publishBusy?'Mengirim…':'Kirim sebagai draft'}</button>
             <button type="button" className="secondary" onClick={()=>window.open('https://www.tiktok.com/upload','_blank','noopener,noreferrer')} disabled={selectedQueue.queue_status==='published'}>Buka unggah TikTok <ExternalLink size={14}/></button>
             <button type="button" className="secondary" onClick={refreshTikTokStatus} disabled={publishBusy || !selectedQueue.platform_post_id}>{publishBusy?'Memeriksa…':'Periksa status TikTok'}</button>
             <button type="button" className="published-button" onClick={markManuallyPublished} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Memperbarui…':'Tandai sudah dipublikasikan manual'}</button>
