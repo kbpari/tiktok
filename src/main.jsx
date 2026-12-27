@@ -761,6 +761,9 @@ function App() {
   const [notice, setNotice] = React.useState('');
   const [handle, setHandle] = React.useState('');
   const [loading, setLoading] = React.useState(false);
+  const [editingAccount, setEditingAccount] = React.useState(null);
+  const [profileDraft, setProfileDraft] = React.useState({ display_name:'', niche:'', bio:'' });
+  const [savingProfile, setSavingProfile] = React.useState(false);
 
   React.useEffect(() => {
     if (!supabase) return;
@@ -801,6 +804,37 @@ function App() {
     if (!clean) return;
     const { error } = await supabase.from('tiktok_accounts').insert({ user_id: session.user.id, handle: clean });
     if (error) setNotice(error.message); else { setHandle(''); setNotice('Akun berhasil ditambahkan.'); load(); }
+  }
+
+  function openAccountProfile(account) {
+    setEditingAccount(account);
+    setProfileDraft({ display_name: account.display_name || '', niche: account.niche || '', bio: account.bio || '' });
+  }
+
+  async function saveAccountProfile(e) {
+    e.preventDefault();
+    if (!editingAccount) return;
+    setSavingProfile(true);
+    const updates = {
+      display_name: profileDraft.display_name.trim() || null,
+      niche: profileDraft.niche.trim() || null,
+      bio: profileDraft.bio.trim() || null,
+      updated_at: new Date().toISOString(),
+    };
+    const { data, error } = await supabase.from('tiktok_accounts')
+      .update(updates)
+      .eq('id', editingAccount.id)
+      .eq('user_id', session.user.id)
+      .select('*')
+      .single();
+    if (error) {
+      setNotice('Gagal menyimpan profil akun: ' + error.message);
+    } else {
+      setAccounts(current => current.map(item => item.id === data.id ? data : item));
+      setEditingAccount(data);
+      setNotice('Profil pengelolaan akun berhasil disimpan di KBDuit. Perubahan nama/bio TikTok asli tetap dilakukan di aplikasi TikTok.');
+    }
+    setSavingProfile(false);
   }
 
   async function deleteAccount(account) {
@@ -857,6 +891,16 @@ function App() {
   const reached = accounts.filter(a=>(a.followers_count||0)>=(a.target_followers||600)).length;
   return <div className="app"><aside><div className="brand"><div className="mark">KD</div><div><b>KBDuit</b><small>CREATOR WORKSPACE</small></div></div><nav>{nav.map(([label,Icon])=><button key={label} className={active===label?'selected':''} onClick={()=>setActive(label)}><Icon size={18}/>{label}</button>)}</nav><div className="sidebottom"><small>{session.user.email}</small><button onClick={()=>supabase.auth.signOut()}>Keluar</button></div></aside><main className="content"><header><div><p className="eyebrow">TIKTOK / WORKSPACE</p><h1>{active}</h1></div><span className="status">● Terhubung ke Supabase</span></header>{notice && <div className="notice">{notice}</div>}{active==='AI Video Factory' ? <VideoStudio session={session} accounts={accounts} notice={notice} setNotice={setNotice}/> : active==='Buat Akun TikTok' ? <TikTokAccountSetup session={session} notice={notice} setNotice={setNotice}/> : active==='Riset Ide' ? <IdeaResearch session={session} accounts={accounts} setNotice={setNotice}/> : active==='Growth Monitor' ? <GrowthMonitor session={session} accounts={accounts} setNotice={setNotice}/> : active==='Pengaturan' ? <WorkspaceSettings session={session} setNotice={setNotice}/> : active==='Jadwal Konten' ? <ContentSchedule session={session} accounts={accounts} setNotice={setNotice}/> : active==='Kesehatan Akun' ? <AccountHealth session={session} accounts={accounts} setNotice={setNotice}/> : active==='Overview' || active==='Account Manager' ? <><div className="stats"><article><small>Total akun</small><strong>{total}</strong><span>Akun yang dikelola</span></article><article><small>Total followers</small><strong>{followers.toLocaleString('id-ID')}</strong><span>Gabungan seluruh akun</span></article><article><small>Target tercapai</small><strong>{reached}/{total}</strong><span>Target 600 followers per akun</span></article></div><section className="panel"><div className="panelhead"><div><h2>Daftar akun TikTok</h2><p>Tambah akun milik Anda untuk memantau pertumbuhan.</p></div></div><form className="addform" onSubmit={addAccount}><input placeholder="@username TikTok" value={handle} onChange={e=>setHandle(e.target.value)}/><button>Tambah akun</button></form>
         <div className="actions"><button type="button" onClick={connectTikTok} disabled={loading}>{loading ? 'Memproses…' : 'Hubungkan dengan TikTok'}</button></div>
-        <p className="storagehint">Koneksi memakai TikTok Login Kit untuk membaca username, nama profil, dan statistik akun sesuai izin yang Anda setujui. Password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small className="demo-note">DATA SIMULASI • belum terhubung ke TikTok</small>}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td><td><button type="button" className="secondary" disabled={loading} onClick={()=>deleteAccount(a)}><Trash2 size={14}/> Hapus</button></td></tr>)}</tbody></table></div>}</section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
+        <p className="storagehint">Koneksi memakai TikTok Login Kit untuk membaca username, nama profil, dan statistik akun sesuai izin yang Anda setujui. Password dan kode OTP tidak pernah diminta atau disimpan.</p>{accounts.length===0?<div className="empty">Belum ada akun. Tambahkan akun TikTok pertama.</div>:<div className="tablewrap"><table><thead><tr><th>Akun</th><th>Followers</th><th>Target</th><th>Progress</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><b>@{a.handle}</b>{a.display_name && <small>{a.display_name}</small>}{a.notes?.startsWith('DEMO:') && <small className="demo-note">DATA SIMULASI • belum terhubung ke TikTok</small>}</td><td>{(a.followers_count||0).toLocaleString('id-ID')}</td><td>{a.target_followers}</td><td><div className="progress"><i style={{width:Math.min(100,(a.followers_count||0)/(a.target_followers||600)*100)+'%'}}/></div>{Math.min(100,Math.round((a.followers_count||0)/(a.target_followers||600)*100))}%</td><td>{a.account_status}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" className="secondary" disabled={loading} onClick={()=>openAccountProfile(a)}>Kelola Profil</button><button type="button" className="secondary" disabled={loading} onClick={()=>deleteAccount(a)}><Trash2 size={14}/> Hapus</button></div></td></tr>)}</tbody></table></div>}
+        {editingAccount && <form onSubmit={saveAccountProfile} className="panel" style={{marginTop:16,border:'1px solid var(--border)',padding:18}}>
+          <div className="panelhead"><div><h2>Kelola Profil — @{editingAccount.handle}</h2><p>Data ini untuk perencanaan dan pengelolaan di KBDuit.</p></div><button type="button" className="secondary" onClick={()=>setEditingAccount(null)}>Tutup</button></div>
+          <label>Username TikTok saat ini<input value={'@'+editingAccount.handle} readOnly/></label>
+          <label>Nama tampilan<input value={profileDraft.display_name} onChange={e=>setProfileDraft(p=>({...p,display_name:e.target.value}))} placeholder="Contoh: Info Cerdas"/></label>
+          <label>Kategori / niche konten<select value={profileDraft.niche} onChange={e=>setProfileDraft(p=>({...p,niche:e.target.value}))}><option value="">Pilih kategori</option><option value="Edukasi dan informasi">Edukasi dan informasi</option><option value="Tips harian">Tips harian</option><option value="Review produk">Review produk</option><option value="Affiliate">Affiliate</option><option value="Hiburan">Hiburan</option><option value="Teknologi">Teknologi</option><option value="Kuliner">Kuliner</option><option value="Lainnya">Lainnya</option></select></label>
+          <label>Bio / deskripsi profil<textarea rows="3" maxLength={80} value={profileDraft.bio} onChange={e=>setProfileDraft(p=>({...p,bio:e.target.value}))} placeholder="Tulis deskripsi singkat akun (maksimal 80 karakter)"/></label>
+          <small className="storagehint">Foto profil, username, nama tampilan, dan bio akun TikTok asli perlu diubah langsung di aplikasi TikTok. KBDuit menyimpan nama tampilan, kategori, dan bio sebagai data pengelolaan.</small>
+          <div className="actions"><button type="submit" disabled={savingProfile}>{savingProfile?'Menyimpan…':'Simpan Profil'}</button></div>
+        </form>}
+        </section></>:<section className="panel placeholder"><h2>{active}</h2><p>Modul ini disiapkan untuk tahap berikutnya. Fondasi akun, autentikasi, dan database sudah tersedia.</p></section>}</main></div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
