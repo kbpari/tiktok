@@ -1039,8 +1039,22 @@ function ContentSchedule({ session, accounts, setNotice }) {
 
   async function refreshTikTokStatus() {
     const item = queueItems.find(row => row.id === selectedQueueId);
-    if (!item?.platform_post_id) { setNotice('Video ini belum dikirim ke TikTok melalui KBDuit.'); return; }
+    if (!item?.platform_post_id || !item?.account_id) { setNotice('Video ini belum dikirim ke TikTok melalui KBDuit.'); return; }
     setPublishBusy(true);
+    let { data: capability, error: capabilityError } = await supabase.functions.invoke('tiktok-publish-capabilities', { body: { account_id: item.account_id } });
+    if (capabilityError || !capability?.ok) {
+      setNotice(capability?.error || capabilityError?.message || 'Koneksi TikTok belum dapat diperiksa.');
+      setPublishBusy(false);
+      return;
+    }
+    if (capability.access_token_expired) {
+      const { data: refreshed, error: refreshError } = await supabase.functions.invoke('refresh-tiktok-token', { body: { account_id: item.account_id } });
+      if (refreshError || !refreshed?.ok) {
+        setNotice(refreshed?.error || refreshError?.message || 'Koneksi TikTok perlu diperbarui.');
+        setPublishBusy(false);
+        return;
+      }
+    }
     const { data, error } = await supabase.functions.invoke('tiktok-publish-status', { body: { queue_id: item.id } });
     if (error || !data?.ok) setNotice(data?.error || error?.message || 'Status TikTok belum dapat diperiksa.');
     else { setNotice(data.message); await loadPublishing(); }
