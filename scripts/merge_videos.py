@@ -80,7 +80,7 @@ try:
                 raise RuntimeError(f"FFmpeg gagal menyiapkan adegan {index}: " + result.stderr[-1200:])
             normalized_files.append(normalized)
 
-        concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in normalized_files), encoding="utf-8")
+        concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in normalized_files), encoding="utf-8")
         output = root / "video-gabungan.mp4"
         result = subprocess.run(
             ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0",
