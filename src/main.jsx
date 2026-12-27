@@ -789,6 +789,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
   const [prepareBusy, setPrepareBusy] = React.useState(false);
   const [publishBusy, setPublishBusy] = React.useState(false);
   const [creatorInfo, setCreatorInfo] = React.useState(null);
+  const [publishCapabilities, setPublishCapabilities] = React.useState(null);
   const [creatorInfoBusy, setCreatorInfoBusy] = React.useState(false);
   const [privacyLevel, setPrivacyLevel] = React.useState('');
   const [allowComment, setAllowComment] = React.useState(false);
@@ -935,9 +936,23 @@ function ContentSchedule({ session, accounts, setNotice }) {
     if (!item?.account_id) { setNotice('Pilih antrean dengan akun TikTok yang terhubung.'); return; }
     setCreatorInfoBusy(true);
     setCreatorInfo(null);
+    setPublishCapabilities(null);
     setPrivacyLevel('');
     setAllowComment(false); setAllowDuet(false); setAllowStitch(false);
     setMusicConsent(false);
+    const { data: capabilityData, error: capabilityError } = await supabase.functions.invoke('tiktok-publish-capabilities', { body: { account_id: item.account_id } });
+    if (capabilityError || !capabilityData?.ok) {
+      setNotice(capabilityData?.error || capabilityError?.message || 'Izin publikasi akun belum dapat dibaca.');
+      setCreatorInfoBusy(false);
+      return;
+    }
+    setPublishCapabilities({ ...capabilityData, account_id: item.account_id });
+    if (!capabilityData.capabilities?.direct_post) {
+      const missing = capabilityData.access_token_expired ? 'Access token kedaluwarsa. Hubungkan ulang akun TikTok.' : 'Izin video.publish belum diberikan pada akun ini. Posting langsung belum bisa digunakan.';
+      setNotice(missing + ' Izin saat ini: ' + (capabilityData.granted_scopes || []).join(', '));
+      setCreatorInfoBusy(false);
+      return;
+    }
     const { data, error } = await supabase.functions.invoke('tiktok-creator-info', { body: { account_id: item.account_id } });
     if (error || !data?.ok) {
       setNotice(data?.error || error?.message || 'Informasi izin TikTok belum dapat dimuat.');
@@ -955,6 +970,15 @@ function ContentSchedule({ session, accounts, setNotice }) {
   async function sendToTikTok(mode) {
     const item = queueItems.find(row => row.id === selectedQueueId);
     if (!item?.video_id || !item?.account_id) { setNotice('Video atau akun TikTok pada antrean tidak lengkap.'); return; }
+    if (publishCapabilities?.account_id === item.account_id) {
+      const allowed = mode === 'direct' ? publishCapabilities.capabilities?.direct_post : publishCapabilities.capabilities?.draft_upload;
+      if (!allowed) {
+        setNotice(mode === 'direct'
+          ? 'Posting langsung belum tersedia: izin video.publish belum diberikan atau token kedaluwarsa.'
+          : 'Kirim draft belum tersedia: izin video.upload belum diberikan atau token kedaluwarsa.');
+        return;
+      }
+    }
     if (mode === 'direct') {
       if (!creatorInfo || creatorInfo.account_id !== item.account_id) { setNotice('Muat ulang informasi izin untuk akun antrean yang dipilih.'); return; }
       if (!privacyLevel || !creatorInfo.privacy_level_options?.includes(privacyLevel)) { setNotice('Pilih privasi dari opsi resmi akun TikTok.'); return; }
@@ -1095,6 +1119,13 @@ function ContentSchedule({ session, accounts, setNotice }) {
               <button type="button" className="secondary" onClick={loadTikTokCreatorInfo} disabled={creatorInfoBusy || publishBusy}>
                 {creatorInfoBusy ? 'Memuat izin akun…' : 'Muat izin akun untuk posting langsung'}
               </button>
+              {publishCapabilities && publishCapabilities.account_id === selectedQueue.account_id && <div className="storagehint" style={{marginTop:8}}>
+                <b>Izin akun terhubung</b><br/>
+                Posting langsung: {publishCapabilities.capabilities?.direct_post ? 'tersedia' : 'belum tersedia (video.publish)'}<br/>
+                Kirim draft: {publishCapabilities.capabilities?.draft_upload ? 'tersedia' : 'belum tersedia (video.upload)'}<br/>
+                Izin yang aktif: {(publishCapabilities.granted_scopes || []).join(', ') || 'tidak terbaca'}
+                {publishCapabilities.access_token_expired ? <><br/>Token kedaluwarsa; hubungkan ulang akun TikTok.</> : null}
+              </div>}
               {creatorInfo && <div className="storagehint" style={{marginTop:8}}>
                 Akun tujuan: <b>{creatorInfo.nickname || creatorInfo.username}</b> (@{creatorInfo.username})
                 <br/>Batas durasi akun: {creatorInfo.max_video_post_duration_sec || '—'} detik
@@ -1130,7 +1161,7 @@ function ContentSchedule({ session, accounts, setNotice }) {
             <button type="button" onClick={savePublicationPack} disabled={prepareBusy || selectedQueue.queue_status==='published'}>{prepareBusy?'Menyimpan…':'Simpan caption & hashtag'}</button>
             <button type="button" className="secondary" onClick={()=>navigator.clipboard?.writeText(prepareCaption + (prepareHashtags ? '\n\n'+prepareHashtags : '')).then(()=>setNotice('Caption dan hashtag disalin.')).catch(()=>setNotice('Clipboard tidak tersedia; salin teks secara manual.'))}>Salin caption + hashtag</button>
             <button type="button" onClick={()=>sendToTikTok('direct')} disabled={publishBusy || selectedQueue.queue_status==='published' || !creatorInfo || !privacyLevel || !musicConsent || (commercialDisclosure && !promoteOwnBrand && !promoteThirdParty)}>{publishBusy?'Mengirim…':'Posting langsung ke TikTok'}</button>
-            <button type="button" className="secondary" onClick={()=>sendToTikTok('draft')} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Mengirim…':'Kirim sebagai draft'}</button>
+            <button type="button" className="secondary" onClick={()=>sendToTikTok('draft')} disabled={publishBusy || selectedQueue.queue_status==='published' || (publishCapabilities?.account_id === selectedQueue.account_id && !publishCapabilities.capabilities?.draft_upload)}>{publishBusy?'Mengirim…':'Kirim sebagai draft'}</button>
             <button type="button" className="secondary" onClick={()=>window.open('https://www.tiktok.com/upload','_blank','noopener,noreferrer')} disabled={selectedQueue.queue_status==='published'}>Buka unggah TikTok <ExternalLink size={14}/></button>
             <button type="button" className="secondary" onClick={refreshTikTokStatus} disabled={publishBusy || !selectedQueue.platform_post_id}>{publishBusy?'Memeriksa…':'Periksa status TikTok'}</button>
             <button type="button" className="published-button" onClick={markManuallyPublished} disabled={publishBusy || selectedQueue.queue_status==='published'}>{publishBusy?'Memperbarui…':'Tandai sudah dipublikasikan manual'}</button>
